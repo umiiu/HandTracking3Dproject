@@ -29,6 +29,9 @@ namespace HandTrackingProject.Interaction
       CreateWall("RightWall", new Vector3(4.5f, 0f, 0f), new Vector3(0.2f, 5f, 2f));
 
       CreateItem(PrimitiveType.Cube, -2f, Color.magenta);
+      CreateItem(PrimitiveType.Sphere, 0f, Color.clear);
+      CreateItem(PrimitiveType.Cube, 2f, Color.green);
+       CreateItem(PrimitiveType.Cube, -2f, Color.gray);
       CreateItem(PrimitiveType.Sphere, 0f, Color.white);
       CreateItem(PrimitiveType.Cube, 2f, Color.blue);
     }

@@ -5,6 +5,8 @@ using UnityEngine;
 namespace HandTrackingProject.Interaction
 {
   // Noi ban tay voi vat the: chon, cam, di chuyen, tha, day. Khong biet gi ve camera/MediaPipe.
+  // Execution order 100: luon chay SAU GestureDetector/LandmarkProcessor (mac dinh 0) trong cung frame.
+  [DefaultExecutionOrder(100)]
   public class HandController : MonoBehaviour
   {
     [Tooltip("Tay cach vat bao xa thi chon duoc.")]
@@ -28,6 +30,7 @@ namespace HandTrackingProject.Interaction
     {
       public HandInteractable Hover;
       public HandInteractable Held;
+      public bool HeldUsesPinchPoint; // vat dang cam theo diem chum (true) hay long ban tay (false)
       public bool WasClosed;
       public Rigidbody Pusher; // qua cau vo hinh o long ban tay de day vat
       public Vector3 PalmPoint;
@@ -100,7 +103,18 @@ namespace HandTrackingProject.Interaction
 
       if (hand.Held != null)
       {
-        if (closed) hand.Held.MoveHold(point);
+        if (closed)
+        {
+          // Chum cam theo diem giua 2 dau ngon, nam cam theo long ban tay. Neu doi kieu giua chung
+          // ma khong tinh lai offset thi vat bi keo vot mot doan => tinh lai (Rebase) o day.
+          var usePinchPoint = gesture == HandGesture.Pinch;
+          if (usePinchPoint != hand.HeldUsesPinchPoint)
+          {
+            hand.Held.Rebase(point);
+            hand.HeldUsesPinchPoint = usePinchPoint;
+          }
+          hand.Held.MoveHold(point);
+        }
         else
         {
           hand.Held.EndHold();
@@ -121,6 +135,7 @@ namespace HandTrackingProject.Interaction
         if (closed && !hand.WasClosed && nearest != null)
         {
           hand.Held = nearest;
+          hand.HeldUsesPinchPoint = gesture == HandGesture.Pinch;
           hand.Hover = null;
           nearest.BeginHold(point);
         }
@@ -166,10 +181,12 @@ namespace HandTrackingProject.Interaction
           hand.CatchCooldown = 0.4f;
           item.EndHold();
 
-          // Chum/nam khi dang do vat => chuyen sang cam vat do
+          // Chum/nam khi dang do vat => chuyen sang cam vat do.
+          // Ban dau cam theo long ban tay; neu dang chum thi doan Held o UpdateHand se Rebase sang diem chum.
           if (isTracked && closed)
           {
             hand.Held = item;
+            hand.HeldUsesPinchPoint = false;
             item.BeginHold(hand.PalmPoint);
           }
         }
@@ -271,6 +288,16 @@ namespace HandTrackingProject.Interaction
         if (hand.Carried != null) hand.Carried.EndHold();
         hand.Carried = null;
         if (hand.Pusher != null) hand.Pusher.gameObject.SetActive(false);
+      }
+    }
+
+    // Huy cac object "HandPusher" tu tao o Awake, tranh de lai rac trong scene
+    private void OnDestroy()
+    {
+      foreach (var hand in _hands)
+      {
+        if (hand.Pusher != null) Destroy(hand.Pusher.gameObject);
+        hand.Pusher = null;
       }
     }
   }

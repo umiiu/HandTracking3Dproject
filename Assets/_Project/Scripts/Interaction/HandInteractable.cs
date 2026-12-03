@@ -23,11 +23,13 @@ namespace HandTrackingProject.Interaction
     private Color _normalColor;
     private Vector3 _target;
     private Vector3 _offset;
+    private bool _originalUseGravity; // nho trong luc ban dau de tra lai khi tha
 
     private void Awake()
     {
       _body = GetComponent<Rigidbody>();
       _renderer = GetComponent<Renderer>();
+      _originalUseGravity = _body.useGravity;
     }
 
     private void Start()
@@ -61,6 +63,15 @@ namespace HandTrackingProject.Interaction
       _target = supportPoint + _offset;
     }
 
+    // Tinh lai khoang lech khi DIEM CAM doi (vd: chum <-> nam) ma vat dang duoc cam.
+    // Khong goi cho vat dang nam tren long ban tay (Carry) vi no dung offset rieng.
+    public void Rebase(Vector3 handPoint)
+    {
+      if (!IsHeld) return;
+      _offset = _body.position - handPoint;
+      _target = _body.position;
+    }
+
     public void MoveHold(Vector3 handPoint)
     {
       _target = handPoint + _offset;
@@ -70,7 +81,7 @@ namespace HandTrackingProject.Interaction
     {
       if (!IsHeld) return;
       IsHeld = false;
-      _body.useGravity = true; // van giu van toc, nen co the nem vat
+      _body.useGravity = _originalUseGravity; // tra lai nhu ban dau; van giu van toc nen co the nem vat
       SetColor(_normalColor);
       Released?.Invoke(this);
     }
