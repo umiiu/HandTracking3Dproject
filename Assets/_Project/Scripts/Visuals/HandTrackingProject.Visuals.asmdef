@@ -1,0 +1,17 @@
+{
+    "name": "HandTrackingProject.Visuals",
+    "rootNamespace": "",
+    "references": [
+        "GUID:ce32f04164b71294ba081fef08e31f3d",
+        "GUID:02b6b6ba6693be341a7d3eea3202df0d"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,3 +1,6 @@
+// File: Assets/_Project/Scripts/Tracking/MediaPipe/MediaPipeHandTrackingProvider.cs
+// (doi ten tu WindowsHandTrackingProvider; chay tren Windows va Android)
+//
 // Mot so phan duoc tham khao tu code mau cua homuler/MediaPipeUnityPlugin
 // (MIT License, Copyright (c) homuler, https://opensource.org/licenses/MIT).
 using System.Collections;
@@ -7,21 +10,32 @@ using Mediapipe.Tasks.Vision.HandLandmarker;
 using Mediapipe.Unity;
 using UnityEngine;
 using UnityEngine.Rendering;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using UnityEngine.Android;
+#endif
 
 using Debug = UnityEngine.Debug;
 
-namespace HandTrackingProject.Tracking.Windows
+namespace HandTrackingProject.Tracking
 {
-  public class WindowsHandTrackingProvider : MonoBehaviour, IHandTrackingProvider, ICameraPreview
+  public enum CameraFacing { Front, Back }
+
+  public class MediaPipeHandTrackingProvider : MonoBehaviour, IHandTrackingProvider, ICameraPreview
   {
     private const string ModelFileName = "hand_landmarker.bytes";
 
     [Header("Camera")]
+    [Tooltip("Chi dung tren PC. Tren Android dung 'Android Camera'.")]
     [SerializeField] private int _cameraIndex = 0;
+    [Tooltip("Chi dung tren Android: camera truoc hay sau.")]
+    [SerializeField] private CameraFacing _androidCamera = CameraFacing.Front;
     [SerializeField] private int _requestedWidth = 640;
     [SerializeField] private int _requestedHeight = 480;
     [SerializeField] private int _requestedFps = 30;
+    [Tooltip("Chi dung tren PC. Tren Android: camera truoc tu dong lat guong, camera sau thi khong.")]
     [SerializeField] private bool _mirrorHorizontally = true;
+    [Tooltip("Android: cho nguoi dung cap quyen camera toi da bao nhieu giay.")]
+    [SerializeField] private float _permissionTimeoutSeconds = 30f;
 
     [Header("Hand Landmarker")]
     [Range(1, HandTrackingData.MaxHands)] [SerializeField] private int _numHands = 2;
@@ -48,6 +62,8 @@ namespace HandTrackingProject.Tracking.Windows
     private HandLandmarker _landmarker;
     private Coroutine _routine;
     private bool _nativeInitialized;
+    private bool _mirror;               // ket qua cuoi cung: co lat guong hay khong (tuy nen tang)
+    private bool _resumeAfterPause;
 
     public bool IsRunning { get; private set; }
     public string StatusMessage { get; private set; } = "Stopped";
@@ -55,7 +71,7 @@ namespace HandTrackingProject.Tracking.Windows
     public float LatencyMs => System.Threading.Interlocked.Read(ref _latestLatencyMs);
 
     public Texture PreviewTexture => _webCam != null && _webCam.width > 16 ? _webCam : null;
-    public bool PreviewFlipHorizontally => _mirrorHorizontally;
+    public bool PreviewFlipHorizontally => _mirror;
     public bool PreviewFlipVertically => _webCam != null && _webCam.videoVerticallyMirrored;
 
     public HandTrackingData GetTrackingData() => _data;
@@ -73,6 +89,23 @@ namespace HandTrackingProject.Tracking.Windows
     private void OnDisable()
     {
       StopTracking();
+    }
+
+    // Android dua app xuong nen thi camera bi ngat: dung han, quay lai thi chay lai tu dau.
+    private void OnApplicationPause(bool paused)
+    {
+      if (!isActiveAndEnabled) return;
+
+      if (paused)
+      {
+        _resumeAfterPause = _routine != null || IsRunning;
+        StopTracking();
+      }
+      else if (_resumeAfterPause)
+      {
+        _resumeAfterPause = false;
+        StartTracking();
+      }
     }
 
     public void StartTracking()
@@ -125,14 +158,43 @@ namespace HandTrackingProject.Tracking.Windows
         yield break;
       }
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+      // Android: phai co quyen camera truoc khi liet ke / mo camera
+      if (!Permission.HasUserAuthorizedPermission(Permission.Camera))
+      {
+        StatusMessage = "Waiting for camera permission...";
+        Permission.RequestUserPermission(Permission.Camera);
+
+        var permissionWait = 0f;
+        while (!Permission.HasUserAuthorizedPermission(Permission.Camera) &&
+               permissionWait < _permissionTimeoutSeconds)
+        {
+          permissionWait += Time.unscaledDeltaTime;
+          yield return null;
+        }
+        if (!Permission.HasUserAuthorizedPermission(Permission.Camera))
+        {
+          Fail("Camera permission was not granted");
+          yield break;
+        }
+      }
+#endif
+
       var devices = WebCamTexture.devices;
       if (devices.Length == 0)
       {
-        Fail("No webcam found");
+        Fail("No camera found");
         yield break;
       }
 
-      var index = Mathf.Clamp(_cameraIndex, 0, devices.Length - 1);
+      var index = ChooseCameraIndex(devices);
+#if UNITY_ANDROID && !UNITY_EDITOR
+      _mirror = devices[index].isFrontFacing; // camera truoc: lat guong; camera sau: khong
+#else
+      _mirror = _mirrorHorizontally;
+#endif
+      Debug.Log($"Camera [{index}]: {devices[index].name} (isFrontFacing={devices[index].isFrontFacing}), mirror={_mirror}");
+
       _webCam = new WebCamTexture(devices[index].name, _requestedWidth, _requestedHeight, _requestedFps);
       _webCam.Play();
 
@@ -144,19 +206,27 @@ namespace HandTrackingProject.Tracking.Windows
       }
       if (_webCam.width <= 16)
       {
-        Fail("Webcam did not start. Is another app using it?");
+        Fail("Camera did not start. Is another app using it?");
         yield break;
       }
+      Debug.Log($"Camera started: {_webCam.width}x{_webCam.height}, " +
+                $"videoVerticallyMirrored={_webCam.videoVerticallyMirrored}, " +
+                $"videoRotationAngle={_webCam.videoRotationAngle}");
 
       var transformation = Mediapipe.Unity.Experimental.ImageTransformationOptions.Build(
-        _mirrorHorizontally, _webCam.videoVerticallyMirrored, (RotationAngle)_webCam.videoRotationAngle);
+        _mirror, _webCam.videoVerticallyMirrored, (RotationAngle)_webCam.videoRotationAngle);
       var processingOptions = new Mediapipe.Tasks.Vision.Core.ImageProcessingOptions(
         rotationDegrees: (int)transformation.rotationAngle);
 
       _framePool = new Mediapipe.Unity.Experimental.TextureFramePool(
         _webCam.width, _webCam.height, TextureFormat.RGBA32, 10);
 
-      _data.ImageAspect = (float)_webCam.width / _webCam.height;
+      // Anh bi xoay 90/270 do thi chieu rong va cao doi cho cho nhau (camera dien thoai de doc)
+      var rotatedSideways = (transformation.rotationAngle == RotationAngle.Rotation90 ||
+                             transformation.rotationAngle == RotationAngle.Rotation270);
+      _data.ImageAspect = rotatedSideways
+        ? (float)_webCam.height / _webCam.width
+        : (float)_webCam.width / _webCam.height;
 
       _clock.Restart();
       _lastTimestampMs = -1;
@@ -199,6 +269,18 @@ namespace HandTrackingProject.Tracking.Windows
           yield break;
         }
       }
+    }
+
+    private int ChooseCameraIndex(WebCamDevice[] devices)
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+      var wantFront = _androidCamera == CameraFacing.Front;
+      for (var i = 0; i < devices.Length; i++)
+      {
+        if (devices[i].isFrontFacing == wantFront) return i;
+      }
+#endif
+      return Mathf.Clamp(_cameraIndex, 0, devices.Length - 1);
     }
 
     // Chay o luong cua MediaPipe: chi chep du lieu, khong goi Unity API.
@@ -278,12 +360,13 @@ namespace HandTrackingProject.Tracking.Windows
       }
     }
 
-    // Khi anh bi lat guong, nhan cua MediaPipe nguoc voi tay that (da thay khi chay prototype).
+    // Khi anh bi lat guong, nhan cua MediaPipe nguoc voi tay that (da thay khi chay prototype tren PC).
+    // Tren Android chua kiem chung; LandmarkProcessor chi dung nhan de chon o khi tay moi xuat hien.
     private HandSide ToHandSide(string name)
     {
       if (name != "Left" && name != "Right") return HandSide.Unknown;
       var isLeft = name == "Left";
-      if (_mirrorHorizontally) isLeft = !isLeft;
+      if (_mirror) isLeft = !isLeft;
       return isLeft ? HandSide.Left : HandSide.Right;
     }
 
