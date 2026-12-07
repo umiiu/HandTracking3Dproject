@@ -500,6 +500,7 @@ GameObject:
   - component: {fileID: 1685177153}
   - component: {fileID: 1685177156}
   - component: {fileID: 1685177155}
+  - component: {fileID: 1685177157}
   m_Layer: 0
   m_Name: HandTracking
   m_TagString: Untagged
@@ -604,6 +605,8 @@ MonoBehaviour:
   _depthScale: 1
   _smoothingTime: 0.08
   _speedResponse: 1
+  _matchDistance: 0.3
+  _logLabelFlips: 1
 --- !u!114 &1685177153
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -667,6 +670,26 @@ MonoBehaviour:
   _catchMargin: 0.3
   _carryHeight: 0.08
   _dropSpeed: 4
+--- !u!114 &1685177157
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685177146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13a04d5e9cf161846a8ef34da1f80798, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _fingerRadius: 0.1
+  _tipRadiusScale: 0.75
+  _palmHalfThickness: 0.12
+  _wristWidth: 0.9
+  _sides: 10
+  _material: {fileID: 2100000, guid: c466fb6a4e5140046b6f3df398e59a7e, type: 2}
+  _skinColor: {r: 0.93, g: 0.74, b: 0.62, a: 1}
+  _doubleSided: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
