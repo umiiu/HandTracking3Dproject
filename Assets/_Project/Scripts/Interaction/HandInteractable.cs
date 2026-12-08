@@ -12,6 +12,10 @@ namespace HandTrackingProject.Interaction
     [SerializeField] private Color _hoverColor = Color.yellow;
     [SerializeField] private Color _heldColor = Color.red;
 
+    [Header("Phan hoi bang do phong (cho vat khong co Renderer o goc, vd model 3D)")]
+    [SerializeField] private float _hoverScale = 1.06f;
+    [SerializeField] private float _heldScale = 1.1f;
+
     // Code khac trong game dang ky vao day de biet vat bi cam/tha
     public event Action<HandInteractable> Grabbed;
     public event Action<HandInteractable> Released;
@@ -25,6 +29,10 @@ namespace HandTrackingProject.Interaction
     private Vector3 _offset;
     private bool _originalUseGravity; // nho trong luc ban dau de tra lai khi tha
 
+    private Transform _feedback;      // phan "nhin" cua vat (vd model 3D), duoc phong to nhe de bao hieu
+    private Vector3 _feedbackBaseScale = Vector3.one;
+    private float _feedbackFactor = 1f;
+
     private void Awake()
     {
       _body = GetComponent<Rigidbody>();
@@ -37,9 +45,25 @@ namespace HandTrackingProject.Interaction
       if (_renderer != null) _normalColor = _renderer.material.color;
     }
 
+    // Dung cho vat co phan hinh nam o doi tuong con (model 3D): hover/cam se phong to doi tuong do.
+    public void SetFeedbackTarget(Transform target)
+    {
+      _feedback = target;
+      _feedbackBaseScale = target != null ? target.localScale : Vector3.one;
+    }
+
+    private void Update()
+    {
+      if (_feedback == null) return;
+      var goal = _feedbackBaseScale * _feedbackFactor;
+      _feedback.localScale = Vector3.Lerp(_feedback.localScale, goal, 1f - Mathf.Exp(-Time.deltaTime / 0.05f));
+    }
+
     public void SetHover(bool hover)
     {
-      if (!IsHeld) SetColor(hover ? _hoverColor : _normalColor);
+      if (IsHeld) return;
+      _feedbackFactor = hover ? _hoverScale : 1f;
+      SetColor(hover ? _hoverColor : _normalColor);
     }
 
     public void BeginHold(Vector3 handPoint)
@@ -48,23 +72,12 @@ namespace HandTrackingProject.Interaction
       _offset = _body.position - handPoint; // giu nguyen cho cam, vat khong nhay vao giua tay
       _target = _body.position;
       _body.useGravity = false;
+      _feedbackFactor = _heldScale;
       SetColor(_heldColor);
       Grabbed?.Invoke(this);
     }
 
-    // Dat vat nam TREN ban tay: day vat cham vao diem do
-    public void BeginCarry(Vector3 supportPoint)
-    {
-      var collider = GetComponent<Collider>();
-      var halfHeight = collider.bounds.extents.y;
-      var sideOffset = _body.position.x - supportPoint.x;
-      BeginHold(supportPoint);
-      _offset = new Vector3(sideOffset, halfHeight, 0f);
-      _target = supportPoint + _offset;
-    }
-
     // Tinh lai khoang lech khi DIEM CAM doi (vd: chum <-> nam) ma vat dang duoc cam.
-    // Khong goi cho vat dang nam tren long ban tay (Carry) vi no dung offset rieng.
     public void Rebase(Vector3 handPoint)
     {
       if (!IsHeld) return;
@@ -82,6 +95,7 @@ namespace HandTrackingProject.Interaction
       if (!IsHeld) return;
       IsHeld = false;
       _body.useGravity = _originalUseGravity; // tra lai nhu ban dau; van giu van toc nen co the nem vat
+      _feedbackFactor = 1f;
       SetColor(_normalColor);
       Released?.Invoke(this);
     }

@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HandTrackingProject.Burger
+{
+  public enum DeliveryResult { Correct, Wrong, TimedOut }
+
+  // Tao don hang, dem gio, tinh mang song, cham diem. Khong ve gi het (viec ve la cua GameHUD).
+  // Dat tren cung GameObject voi BurgerSceneBuilder (cai dia duoc tao luc bam Play).
+  public class OrderManager : MonoBehaviour
+  {
+    private const string BestScoreKey = "HandBurger.BestScore";
+
+    [Header("Mang song")]
+    [Tooltip("So lan duoc sai / het gio truoc khi thua.")]
+    [SerializeField] private int _startingLives = 3;
+
+    [Header("Do dai don")]
+    [Tooltip("So lop nhan (thit, pho mai...) o don dau tien. Chua tinh 2 lop banh.")]
+    [SerializeField] private int _startFillings = 1;
+    [SerializeField] private int _maxFillings = 5;
+    [Tooltip("Cu moi bay nhieu don LAM DUNG thi them mot lop nhan.")]
+    [SerializeField] private int _ordersPerLevel = 2;
+
+    [Header("Thoi gian (giay)")]
+    [SerializeField] private float _baseTime = 15f;
+    [SerializeField] private float _timePerIngredient = 7f;
+    [Tooltip("Moi don lam dung thi thoi gian giam bay nhieu (0.04 = 4%).")]
+    [SerializeField] private float _timeShrinkPerOrder = 0.04f;
+    [Tooltip("Thoi gian khong bao gio giam xuong duoi ti le nay (0.5 = mot nua).")]
+    [Range(0.2f, 1f)] [SerializeField] private float _minTimeScale = 0.5f;
+
+    [Header("Diem")]
+    [SerializeField] private int _pointsPerIngredient = 20;
+    [SerializeField] private int _bonusPerSecondLeft = 2;
+    [Tooltip("Diem thuong them cho moi don dung LIEN TIEP truoc do.")]
+    [SerializeField] private int _streakBonus = 10;
+    [Tooltip("Thuong chuoi toi da tinh cho bay nhieu don lien tiep.")]
+    [SerializeField] private int _maxStreakSteps = 5;
+    [SerializeField] private int _wrongPenalty = 30;
+    [SerializeField] private int _timeoutPenalty = 20;
+
+    // Cac loai nhan co the xuat hien o giua don
+    private static readonly IngredientType[] Fillings =
+    {
+      IngredientType.Patty, IngredientType.Cheese, IngredientType.Lettuce, IngredientType.Tomato
+    };
+
+    // Tham so: ket qua, so diem thay doi (am = bi tru)
+    public event Action<DeliveryResult, int> OrderFinished;
+    // Het mang. Diem, diem cao nhat va IsNewBest da duoc cap nhat truoc khi su kien nay phat ra.
+    public event Action GameEnded;
+
+    private readonly List<IngredientType> _order = new List<IngredientType>();
+    private BurgerPlate _plate;
+
+    public bool IsRunning { get; private set; }
+    public bool IsGameOver { get; private set; }
+    public bool IsNewBest { get; private set; }
+    public int Score { get; private set; }
+    public int BestScore { get; private set; }
+    public int Lives { get; private set; }
+    public int Streak { get; private set; }          // so don dung lien tiep
+    public int OrdersCompleted { get; private set; } // chi dem don lam DUNG
+    public int OrderNumber { get; private set; }     // so thu tu don hien tai
+    public int Level => 1 + OrdersCompleted / Mathf.Max(1, _ordersPerLevel);
+    public float TimeLeft { get; private set; }
+    public float TimeLimit { get; private set; }
+
+    // Thu tu tu DUOI len TREN
+    public IReadOnlyList<IngredientType> CurrentOrder => _order;
+
+    // Da xep dung bao nhieu lop (tinh tu day len, dung lien tuc)
+    public int MatchedCount { get; private set; }
+    // Vi tri lop dau tien sai (-1 = khong sai). Neu >= so lop cua don nghia la xep THUA lop.
+    public int WrongIndex { get; private set; } = -1;
+
+    private void Update()
+    {
+      // Cai dia do BurgerSceneBuilder tao ra o Start, nen co the chua co ngay luc nay
+      if (_plate == null)
+      {
+        _plate = FindFirstObjectByType<BurgerPlate>();
+        if (_plate == null) return;
+        _plate.StackChanged += RefreshProgress;
+        StartGame();
+      }
+
+      if (!IsRunning) return;
+
+      TimeLeft -= Time.deltaTime;
+      if (TimeLeft <= 0f) Finish(DeliveryResult.TimedOut, -_timeoutPenalty);
+    }
+
+    private void OnDestroy()
+    {
+      if (_plate != null) _plate.StackChanged -= RefreshProgress;
+    }
+
+    // Chuong duoc bam: dang choi thi giao don, het mang thi choi lai
+    public void OnBellPressed()
+    {
+      if (IsGameOver) Restart();
+      else Deliver();
+    }
+
+    // Choi lai tu dau
+    public void Restart()
+    {
+      if (_plate == null) return;
+      _plate.ClearStack();
+      StartGame();
+    }
+
+    // Giao don: so burger tren dia voi don hang
+    public void Deliver()
+    {
+      if (!IsRunning || _plate == null) return;
+      var stack = _plate.Stack;
+      if (stack.Count == 0) return; // dia trong thi bo qua, tranh bam nham
+
+      if (IsCorrect(stack))
+      {
+        var points = _pointsPerIngredient * _order.Count +
+                     _bonusPerSecondLeft * Mathf.CeilToInt(Mathf.Max(0f, TimeLeft)) +
+                     _streakBonus * Mathf.Min(Streak, _maxStreakSteps);
+        Finish(DeliveryResult.Correct, points);
+      }
+      else
+      {
+        Finish(DeliveryResult.Wrong, -_wrongPenalty);
+      }
+    }
+
+    private void StartGame()
+    {
+      Score = 0;
+      OrdersCompleted = 0;
+      OrderNumber = 0;
+      Streak = 0;
+      Lives = Mathf.Max(1, _startingLives);
+      BestScore = PlayerPrefs.GetInt(BestScoreKey, 0);
+      IsNewBest = false;
+      IsGameOver = false;
+      IsRunning = true;
+      StartNewOrder();
+    }
+
+    private void StartNewOrder()
+    {
+      OrderNumber++;
+      GenerateOrder();
+
+      var scale = Mathf.Max(_minTimeScale, 1f - _timeShrinkPerOrder * OrdersCompleted);
+      TimeLimit = (_baseTime + _timePerIngredient * _order.Count) * scale;
+      TimeLeft = TimeLimit;
+      RefreshProgress();
+    }
+
+    private void GenerateOrder()
+    {
+      _order.Clear();
+      _order.Add(IngredientType.BottomBun);
+
+      var fillings = Mathf.Clamp(_startFillings + OrdersCompleted / Mathf.Max(1, _ordersPerLevel),
+        _startFillings, _maxFillings);
+      var previous = -1;
+      for (var i = 0; i < fillings; i++)
+      {
+        // Khong de hai lop giong het nhau lien tiep cho don de doc hon
+        int pick;
+        do { pick = UnityEngine.Random.Range(0, Fillings.Length); }
+        while (pick == previous && Fillings.Length > 1);
+        previous = pick;
+        _order.Add(Fillings[pick]);
+      }
+
+      _order.Add(IngredientType.TopBun);
+    }
+
+    private bool IsCorrect(IReadOnlyList<Ingredient> stack)
+    {
+      if (stack.Count != _order.Count) return false;
+      for (var i = 0; i < stack.Count; i++)
+      {
+        if (stack[i].Type != _order[i]) return false;
+      }
+      return true;
+    }
+
+    private void Finish(DeliveryResult result, int points)
+    {
+      var before = Score;
+      Score = Mathf.Max(0, Score + points); // diem khong xuong duoi 0
+
+      if (result == DeliveryResult.Correct)
+      {
+        OrdersCompleted++;
+        Streak++;
+      }
+      else
+      {
+        Streak = 0;
+        Lives = Mathf.Max(0, Lives - 1);
+      }
+
+      _plate.ClearStack();
+      OrderFinished?.Invoke(result, Score - before);
+
+      if (Lives <= 0)
+      {
+        EndGame();
+        return;
+      }
+      StartNewOrder();
+    }
+
+    private void EndGame()
+    {
+      IsRunning = false;
+      IsGameOver = true;
+      IsNewBest = Score > BestScore;
+      if (IsNewBest)
+      {
+        BestScore = Score;
+        PlayerPrefs.SetInt(BestScoreKey, BestScore);
+        PlayerPrefs.Save();
+      }
+      GameEnded?.Invoke();
+    }
+
+    // Goi moi khi chong tren dia thay doi, de HUD biet lop nao dung/sai
+    private void RefreshProgress()
+    {
+      MatchedCount = 0;
+      WrongIndex = -1;
+      if (_plate == null) return;
+
+      var stack = _plate.Stack;
+      for (var i = 0; i < stack.Count; i++)
+      {
+        if (i < _order.Count && stack[i].Type == _order[i])
+        {
+          MatchedCount++;
+        }
+        else
+        {
+          WrongIndex = i;
+          break;
+        }
+      }
+    }
+  }
+}
