@@ -607,7 +607,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _viewCamera: {fileID: 0}
-  _distance: 5
+  _distance: 1.5
   _depthScale: 1
   _smoothingTime: 0.08
   _speedResponse: 1
@@ -706,15 +706,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _material: {fileID: 2100000, guid: c466fb6a4e5140046b6f3df398e59a7e, type: 2}
   _cameraPitch: 42
-  _visibleWidth: 12
+  _visibleWidth: 14
+  _lookAtZ: 3.2
   _itemWidth: 0.9
   _binSpacing: 1.3
   _binRowZ: 1.2
   _plateDiameter: 1.9
   _boardZ: -0.6
   _carryHeight: 1.1
-  _bellTablePos: {x: 2.2, y: -0.2}
-  _bellSize: 0.9
+  _bellTablePos: {x: 3, y: -0.3}
+  _bellSize: 0.5
   _plateModel:
     Prefab: {fileID: -6689036041284674117, guid: 1dd2789916e88a94d87c62befa7c0a0c, type: 3}
     Rotation: {x: 0, y: 0, z: 0}
@@ -761,6 +762,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _showTestDeliverButton: 0
   _messageSeconds: 2
+  _font: {fileID: 0}
 --- !u!114 &1685177160
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -800,10 +802,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _handPrefab: {fileID: 8128668236925612103, guid: b92a5eee26665724e8c3fb94324bd447, type: 3}
+  _mirroredHandPrefab: {fileID: -6689036041284674117, guid: d02fabe231dbaf4448bda3e44ff5c296, type: 3}
   _material: {fileID: 2100000, guid: c466fb6a4e5140046b6f3df398e59a7e, type: 2}
   _color: {r: 0.92941177, g: 0.7411765, b: 0.61960787, a: 1}
   _modelNormalPointsToPalm: 0
-  _sizeMultiplier: 0.8
+  _pitchDown: 25
+  _yawFollow: 0.6
+  _maxYaw: 70
+  _swapLeftRight: 0
+  _sizeMultiplier: 0.6
   _hideOldSkin: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

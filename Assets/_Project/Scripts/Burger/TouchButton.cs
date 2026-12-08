@@ -12,7 +12,7 @@ namespace HandTrackingProject.Burger
   public class TouchButton : MonoBehaviour
   {
     [Tooltip("Ban kinh vung cham (don vi Unity, tren mat ban).")]
-    [SerializeField] private float _radius = 0.6f;
+    [SerializeField] private float _radius = 0.15f;
     [SerializeField] private float _cooldown = 0.8f;
     [SerializeField] private float _hoverScale = 1.12f;
     [SerializeField] private float _pressScale = 0.85f;
