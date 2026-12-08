@@ -1,14 +1,17 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace HandTrackingProject.Burger
 {
-  // Ve giao dien: bang don hang (dang chong burger), dong ho, diem, mang, man game over, chu duoi chuong.
-  // Dung OnGUI cho nhanh va don gian; sau nay co the doi sang Unity UI.
+  // Giao dien kieu game mau: thanh tieu de o giua, mang song, o Level / Diem bo tron, phieu don hang (ticket),
+  // man Game Over, chu duoi chuong. Ve bang OnGUI nhung dung texture bo goc tu tao luc chay (khong can file ngoai).
   public class GameHUD : MonoBehaviour
   {
-    [Tooltip("Hien nut 'Deliver (test)' bam bang chuot. Da co chuong chum nen mac dinh tat.")]
+    [Tooltip("Hien nut 'Deliver (test)' bam bang chuot. Da co chuong cham nen mac dinh tat.")]
     [SerializeField] private bool _showTestDeliverButton = false;
     [SerializeField] private float _messageSeconds = 2f;
+    [Tooltip("Font tuy chon (vd Lilita One, Baloo 2, Fredoka). De trong = font mac dinh cua Unity.")]
+    [SerializeField] private Font _font;
 
     // Thu tu cua 2 mang nay PHAI giong thu tu enum IngredientType
     private static readonly string[] Names =
@@ -25,34 +28,41 @@ namespace HandTrackingProject.Burger
       new Color(0.95f, 0.70f, 0.32f),
     };
 
-    private const float PanelWidth = 240f;
-    private const float RowHeight = 24f;
-    private const float RowGap = 2f;
+    private static readonly Color Ink = new Color(0.09f, 0.11f, 0.15f, 0.92f);
+    private static readonly Color Accent = new Color(1f, 0.72f, 0.2f);
+    private static readonly Color Paper = new Color(0.98f, 0.95f, 0.86f);
+    private static readonly Color PaperInk = new Color(0.22f, 0.16f, 0.1f);
+    private static readonly Color Good = new Color(0.4f, 0.9f, 0.35f);
+    private static readonly Color Bad = new Color(1f, 0.38f, 0.35f);
+
+    private const float TicketWidth = 230f;
+    private const float RowHeight = 26f;
+    private const float RowGap = 4f;
 
     private OrderManager _orders;
     private TouchButton _bell;
     private Camera _bellCamera;
 
-    private GUIStyle _label;
-    private GUIStyle _labelDark;
-    private GUIStyle _title;
-    private GUIStyle _warn;
-    private GUIStyle _big;
-    private GUIStyle _overTitle;
-    private GUIStyle _mid;
-    private GUIStyle _hint;
-    private GUIStyle _bellLabel;
+    private readonly Dictionary<int, GUIStyle> _rounded = new Dictionary<int, GUIStyle>();
+    private readonly List<Texture2D> _textures = new List<Texture2D>();
+
+    private GUIStyle _tiny, _tinyLeft, _headline, _score, _ticketTitle, _ticketTimer, _row, _warn,
+      _over, _mid, _hint, _bellLabel, _streak;
 
     // Chuoi chu chi tao lai khi gia tri doi, tranh sinh rac moi frame
-    private string _titleText = "";
-    private string _scoreText = "";
+    private string _orderText = "";
+    private string _scoreText = "0";
+    private string _levelText = "1";
     private string _timerText = "";
+    private string _streakText = "";
     private string _finalScoreText = "";
     private string _bestText = "";
     private int _cachedScore = -1;
     private int _cachedOrderNumber = -1;
     private int _cachedLevel = -1;
     private int _cachedSeconds = -1;
+    private int _cachedStreak = -1;
+    private int _maxLives;
 
     private string _message = "";
     private Color _messageColor = Color.white;
@@ -89,6 +99,16 @@ namespace HandTrackingProject.Burger
       _orders.GameEnded -= OnGameEnded;
     }
 
+    private void OnDestroy()
+    {
+      foreach (var t in _textures)
+      {
+        if (t != null) Destroy(t);
+      }
+      _textures.Clear();
+      _rounded.Clear();
+    }
+
     private void OnOrderFinished(DeliveryResult result, int delta)
     {
       var change = delta.ToString("+0;-0;0");
@@ -96,15 +116,15 @@ namespace HandTrackingProject.Burger
       {
         case DeliveryResult.Correct:
           _message = "Correct!  " + change;
-          _messageColor = new Color(0.4f, 1f, 0.4f);
+          _messageColor = Good;
           break;
         case DeliveryResult.Wrong:
           _message = "Wrong order  " + change;
-          _messageColor = new Color(1f, 0.4f, 0.4f);
+          _messageColor = Bad;
           break;
         default:
           _message = "Time's up  " + change;
-          _messageColor = new Color(1f, 0.75f, 0.2f);
+          _messageColor = Accent;
           break;
       }
       _messageUntil = Time.unscaledTime + _messageSeconds;
@@ -127,24 +147,31 @@ namespace HandTrackingProject.Burger
       // Phong to giao dien theo chieu cao man hinh (de doc tren man hinh lon / dien thoai)
       var scale = Mathf.Clamp(Screen.height / 720f, 0.75f, 3f);
       var savedMatrix = GUI.matrix;
+      var savedColor = GUI.color;
       GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-      var width = Screen.width / scale;
-      var height = Screen.height / scale;
 
-      DrawScore(width);
+      // Tranh tai tho / camera khoet o tren dien thoai
+      var safe = Screen.safeArea;
+      var left = safe.xMin / scale;
+      var right = safe.xMax / scale;
+      var top = (Screen.height - safe.yMax) / scale;
+      var height = Screen.height / scale;
+      var centerX = (left + right) * 0.5f;
+
+      DrawTitleBar(centerX, top + 8f);
+      DrawLives(left + 8f, top + 8f);
+      var pillsBottom = DrawStatPills(right - 8f, top + 8f);
 
       if (_orders.IsGameOver)
       {
-        DrawGameOver(width, height);
+        DrawGameOver(centerX, height);
       }
       else
       {
-        var panelX = width - PanelWidth - 8f;
-        var panelBottom = DrawOrderPanel(panelX, 8f);
-        DrawMessage(width);
-
+        var x = right - 8f - TicketWidth;
+        var ticketBottom = DrawTicket(x, pillsBottom + 10f);
         if (_showTestDeliverButton &&
-            GUI.Button(new Rect(panelX, panelBottom + 8f, PanelWidth, 36f), "Deliver (test)"))
+            GUI.Button(new Rect(x, ticketBottom + 8f, TicketWidth, 36f), "Deliver (test)"))
         {
           _orders.Deliver();
         }
@@ -152,91 +179,129 @@ namespace HandTrackingProject.Burger
 
       DrawBellLabel(scale);
       GUI.matrix = savedMatrix;
+      GUI.color = savedColor;
     }
 
-    // Tra ve toa do Y cua day bang
-    private float DrawOrderPanel(float x, float y)
+    // ---------------- Cac khoi giao dien ----------------
+
+    // Thanh giua tren: "ORDER #n" nho + dong chinh (thong bao ket qua / huong dan)
+    private void DrawTitleBar(float centerX, float y)
+    {
+      var rect = new Rect(centerX - 220f, y, 440f, 60f);
+      Fill(Grow(rect, 2f), Accent, 18);
+      Fill(rect, Ink, 16);
+
+      Label(new Rect(rect.x, rect.y + 5f, rect.width, 18f), _orders.IsGameOver ? "FINISHED" : _orderText, _tiny, Accent);
+
+      string main;
+      Color color;
+      if (_orders.IsGameOver) { main = "Game over"; color = Bad; }
+      else if (Time.unscaledTime <= _messageUntil) { main = _message; color = _messageColor; }
+      else { main = "Build the burger on the ticket"; color = Color.white; }
+      Label(new Rect(rect.x, rect.y + 22f, rect.width, 34f), main, _headline, color);
+    }
+
+    // Mang song: cac cham tron do (mat mang thi xam)
+    private void DrawLives(float x, float y)
+    {
+      _maxLives = Mathf.Max(_maxLives, _orders.Lives);
+      var count = Mathf.Max(1, _maxLives);
+      var width = 24f + count * 20f + (count - 1) * 6f;
+      Fill(new Rect(x, y, width, 40f), Ink, 20);
+      for (var i = 0; i < count; i++)
+      {
+        var color = i < _orders.Lives ? new Color(1f, 0.28f, 0.32f) : new Color(0.35f, 0.37f, 0.42f);
+        Fill(new Rect(x + 12f + i * 26f, y + 10f, 20f, 20f), color, 10);
+      }
+    }
+
+    // O Level va Diem o goc phai tren. Tra ve toa do Y cua day.
+    private float DrawStatPills(float right, float y)
+    {
+      var scoreRect = new Rect(right - 150f, y, 150f, 40f);
+      Fill(scoreRect, Ink, 20);
+      Fill(new Rect(scoreRect.x + 8f, y + 8f, 24f, 24f), new Color(1f, 0.78f, 0.15f), 12);
+      Fill(new Rect(scoreRect.x + 13f, y + 13f, 14f, 14f), new Color(1f, 0.92f, 0.45f), 7);
+      Label(new Rect(scoreRect.x + 40f, y, scoreRect.width - 52f, 40f), _scoreText, _score, Good);
+
+      var levelRect = new Rect(scoreRect.x - 8f - 96f, y, 96f, 40f);
+      Fill(levelRect, Ink, 20);
+      Label(new Rect(levelRect.x + 14f, y, 34f, 40f), "LV", _tinyLeft, Accent);
+      Label(new Rect(levelRect.x + 40f, y, levelRect.width - 54f, 40f), _levelText, _score, Color.white);
+      return y + 40f;
+    }
+
+    // Phieu don hang mau kem: tieu de + dong ho + cac lop (banh tren o tren cung). Tra ve toa do Y cua day.
+    private float DrawTicket(float x, float y)
     {
       var order = _orders.CurrentOrder;
       var count = order.Count;
       var extraLayer = _orders.WrongIndex >= count;
-      var height = 62f + count * (RowHeight + RowGap) + (extraLayer ? 24f : 0f);
+      var showStreak = _orders.Streak >= 2;
+      var height = 62f + count * (RowHeight + RowGap) + 8f + (extraLayer ? 24f : 0f) + (showStreak ? 24f : 0f);
+      var rect = new Rect(x, y, TicketWidth, height);
 
-      Fill(new Rect(x, y, PanelWidth, height), new Color(0f, 0f, 0f, 0.65f));
-      GUI.Label(new Rect(x + 8f, y + 4f, PanelWidth - 16f, 22f), _titleText, _title);
+      Fill(new Rect(rect.x + 3f, rect.y + 5f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.28f), 14); // bong
+      Fill(rect, Paper, 14);
+
+      Label(new Rect(x + 14f, y + 8f, 130f, 24f), _orderText, _ticketTitle, PaperInk, false);
+      Label(new Rect(x + TicketWidth - 84f, y + 8f, 70f, 24f), _timerText, _ticketTimer, PaperInk, false);
 
       // Thanh thoi gian: xanh -> do khi sap het gio
       var fraction = Mathf.Clamp01(_orders.TimeLeft / Mathf.Max(_orders.TimeLimit, 0.01f));
-      Fill(new Rect(x + 8f, y + 30f, PanelWidth - 16f, 12f), new Color(1f, 1f, 1f, 0.2f));
-      Fill(new Rect(x + 8f, y + 30f, (PanelWidth - 16f) * fraction, 12f),
-        Color.Lerp(Color.red, Color.green, fraction));
-      GUI.Label(new Rect(x + 8f, y + 42f, PanelWidth - 16f, 18f), _timerText, _label);
+      var bar = new Rect(x + 14f, y + 38f, TicketWidth - 28f, 12f);
+      Fill(bar, new Color(0f, 0f, 0f, 0.13f), 6);
+      if (fraction > 0f)
+      {
+        Fill(new Rect(bar.x, bar.y, Mathf.Max(12f, bar.width * fraction), bar.height),
+          Color.Lerp(new Color(0.9f, 0.25f, 0.2f), new Color(0.35f, 0.8f, 0.25f), fraction), 6);
+      }
 
       // Cac lop: banh tren nam tren cung, giong burger that
       var rowY = y + 62f;
       for (var i = count - 1; i >= 0; i--)
       {
         var type = (int)order[i];
-        var row = new Rect(x + 8f, rowY, PanelWidth - 16f, RowHeight);
+        var row = new Rect(x + 14f, rowY, TicketWidth - 28f, RowHeight);
 
-        if (i < _orders.MatchedCount)
-        {
-          Fill(new Rect(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), Color.green);
-        }
-        else if (i == _orders.WrongIndex)
-        {
-          Fill(new Rect(row.x - 2f, row.y - 2f, row.width + 4f, row.height + 4f), Color.red);
-        }
+        if (i < _orders.MatchedCount) Fill(Grow(row, 2.5f), Good, 11);
+        else if (i == _orders.WrongIndex) Fill(Grow(row, 2.5f), Bad, 11);
 
-        Fill(row, Colors[type]);
-        GUI.Label(row, Names[type], Colors[type].grayscale > 0.5f ? _labelDark : _label);
+        Fill(row, Colors[type], 9);
+        Label(row, Names[type], _row, Colors[type].grayscale > 0.5f ? Color.black : Color.white, false);
         rowY += RowHeight + RowGap;
       }
 
-      if (extraLayer) GUI.Label(new Rect(x + 8f, rowY, PanelWidth - 16f, 22f), "Extra layer!", _warn);
+      if (extraLayer)
+      {
+        Label(new Rect(x + 14f, rowY + 2f, TicketWidth - 28f, 20f), "Extra layer!", _warn, new Color(0.85f, 0.2f, 0.15f), false);
+        rowY += 24f;
+      }
+      if (showStreak)
+      {
+        Label(new Rect(x + 14f, rowY + 2f, TicketWidth - 28f, 20f), _streakText, _streak, new Color(0.85f, 0.4f, 0.05f), false);
+      }
       return y + height;
     }
 
-    // O diem o giua tren, kem cac o vuong do = so mang con lai
-    private void DrawScore(float width)
+    private void DrawGameOver(float centerX, float height)
     {
-      var rect = new Rect(width * 0.5f - 150f, 8f, 300f, 40f);
-      Fill(rect, new Color(0f, 0f, 0f, 0.65f));
-      GUI.Label(rect, _scoreText, _big);
+      var rect = new Rect(centerX - 200f, height * 0.2f, 400f, 220f);
+      Fill(new Rect(rect.x + 4f, rect.y + 6f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.35f), 20);
+      Fill(Grow(rect, 3f), Accent, 22);
+      Fill(rect, Ink, 20);
 
-      const float lifeSize = 14f;
-      for (var i = 0; i < _orders.Lives; i++)
-      {
-        Fill(new Rect(rect.x + 10f + i * (lifeSize + 4f), rect.y + 13f, lifeSize, lifeSize),
-          new Color(1f, 0.25f, 0.3f));
-      }
+      Label(new Rect(rect.x, rect.y + 12f, rect.width, 50f), "GAME OVER", _over, Bad);
+      Label(new Rect(rect.x, rect.y + 72f, rect.width, 36f), _finalScoreText, _headline, Color.white);
+      Label(new Rect(rect.x, rect.y + 112f, rect.width, 32f), _bestText, _mid,
+        _orders.IsNewBest ? new Color(1f, 0.85f, 0.2f) : Color.white);
+
+      var hint = new Rect(rect.x + 40f, rect.y + 158f, rect.width - 80f, 38f);
+      Fill(hint, new Color(1f, 1f, 1f, 0.1f), 19);
+      Label(hint, "Touch the bell to play again", _hint, new Color(0.9f, 0.9f, 0.9f), false);
     }
 
-    private void DrawGameOver(float width, float height)
-    {
-      var rect = new Rect(width * 0.5f - 190f, height * 0.18f, 380f, 190f);
-      Fill(rect, new Color(0f, 0f, 0f, 0.75f));
-      GUI.Label(new Rect(rect.x, rect.y + 10f, rect.width, 44f), "GAME OVER", _overTitle);
-      GUI.Label(new Rect(rect.x, rect.y + 64f, rect.width, 34f), _finalScoreText, _big);
-
-      var savedColor = GUI.contentColor;
-      GUI.contentColor = _orders.IsNewBest ? new Color(1f, 0.85f, 0.2f) : Color.white;
-      GUI.Label(new Rect(rect.x, rect.y + 102f, rect.width, 30f), _bestText, _mid);
-      GUI.contentColor = savedColor;
-
-      GUI.Label(new Rect(rect.x, rect.y + 146f, rect.width, 28f), "Touch the bell to play again", _hint);
-    }
-
-    private void DrawMessage(float width)
-    {
-      if (Time.unscaledTime > _messageUntil) return;
-      var savedColor = GUI.contentColor;
-      GUI.contentColor = _messageColor;
-      GUI.Label(new Rect(width * 0.5f - 250f, 56f, 500f, 44f), _message, _big);
-      GUI.contentColor = savedColor;
-    }
-
-    // Chu "DELIVER" / "PLAY AGAIN" ngay duoi chuong; sang vang khi tay lai gan
+    // Nhan "DELIVER" / "PLAY AGAIN" ngay duoi chuong; sang vang khi tay lai gan
     private void DrawBellLabel(float scale)
     {
       if (_bell == null) return;
@@ -248,11 +313,13 @@ namespace HandTrackingProject.Burger
 
       var x = screenPoint.x / scale;
       var y = (Screen.height - screenPoint.y) / scale; // OnGUI tinh Y tu tren xuong
-      var savedColor = GUI.contentColor;
-      GUI.contentColor = _bell.IsHovered ? Color.yellow : Color.white;
-      GUI.Label(new Rect(x - 90f, y + 38f, 180f, 24f), _orders.IsGameOver ? "PLAY AGAIN" : "DELIVER", _bellLabel);
-      GUI.contentColor = savedColor;
+      var rect = new Rect(x - 62f, y + 34f, 124f, 28f);
+      var hovered = _bell.IsHovered;
+      Fill(rect, hovered ? Accent : Ink, 14);
+      Label(rect, _orders.IsGameOver ? "PLAY AGAIN" : "DELIVER", _bellLabel, hovered ? Color.black : Color.white, false);
     }
+
+    // ---------------- Cap nhat chuoi chu ----------------
 
     private void RefreshTexts()
     {
@@ -265,49 +332,121 @@ namespace HandTrackingProject.Burger
       if (_orders.Score != _cachedScore)
       {
         _cachedScore = _orders.Score;
-        _scoreText = "Score  " + _cachedScore;
+        _scoreText = _cachedScore.ToString();
       }
-      if (_orders.OrderNumber != _cachedOrderNumber || _orders.Level != _cachedLevel)
+      if (_orders.OrderNumber != _cachedOrderNumber)
       {
         _cachedOrderNumber = _orders.OrderNumber;
+        _orderText = "ORDER #" + _cachedOrderNumber;
+      }
+      if (_orders.Level != _cachedLevel)
+      {
         _cachedLevel = _orders.Level;
-        _titleText = "Order #" + _cachedOrderNumber + "    Lv " + _cachedLevel;
+        _levelText = _cachedLevel.ToString();
+      }
+      if (_orders.Streak != _cachedStreak)
+      {
+        _cachedStreak = _orders.Streak;
+        _streakText = "Streak x" + _cachedStreak;
       }
     }
+
+    // ---------------- Ve hinh bo goc + chu ----------------
 
     private void EnsureStyles()
     {
-      if (_label != null) return;
-      _label = MakeStyle(14, FontStyle.Normal, TextAnchor.MiddleLeft, Color.white);
-      _labelDark = MakeStyle(14, FontStyle.Normal, TextAnchor.MiddleLeft, Color.black);
-      _title = MakeStyle(16, FontStyle.Bold, TextAnchor.MiddleLeft, Color.white);
-      _warn = MakeStyle(14, FontStyle.Bold, TextAnchor.MiddleLeft, new Color(1f, 0.4f, 0.4f));
-      _big = MakeStyle(28, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-      _overTitle = MakeStyle(36, FontStyle.Bold, TextAnchor.MiddleCenter, new Color(1f, 0.35f, 0.35f));
-      _mid = MakeStyle(22, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-      _hint = MakeStyle(16, FontStyle.Normal, TextAnchor.MiddleCenter, new Color(0.85f, 0.85f, 0.85f));
-      _bellLabel = MakeStyle(16, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
+      if (_tiny != null) return;
+      _tiny = MakeText(12, true, TextAnchor.MiddleCenter);
+      _tinyLeft = MakeText(12, true, TextAnchor.MiddleLeft);
+      _headline = MakeText(22, true, TextAnchor.MiddleCenter);
+      _score = MakeText(22, true, TextAnchor.MiddleRight);
+      _ticketTitle = MakeText(16, true, TextAnchor.MiddleLeft);
+      _ticketTimer = MakeText(15, true, TextAnchor.MiddleRight);
+      _row = MakeText(14, true, TextAnchor.MiddleLeft);
+      _row.padding = new RectOffset(10, 4, 0, 0);
+      _warn = MakeText(13, true, TextAnchor.MiddleLeft);
+      _streak = MakeText(13, true, TextAnchor.MiddleLeft);
+      _over = MakeText(38, true, TextAnchor.MiddleCenter);
+      _mid = MakeText(22, true, TextAnchor.MiddleCenter);
+      _hint = MakeText(15, false, TextAnchor.MiddleCenter);
+      _bellLabel = MakeText(14, true, TextAnchor.MiddleCenter);
     }
 
-    private static GUIStyle MakeStyle(int size, FontStyle fontStyle, TextAnchor anchor, Color color)
+    private GUIStyle MakeText(int size, bool bold, TextAnchor anchor)
     {
       var style = new GUIStyle(GUI.skin.label)
       {
         fontSize = size,
-        fontStyle = fontStyle,
+        fontStyle = bold ? FontStyle.Bold : FontStyle.Normal,
         alignment = anchor,
-        padding = new RectOffset(8, 4, 0, 0)
+        padding = new RectOffset(0, 0, 0, 0),
+        wordWrap = false,
+        clipping = TextClipping.Overflow
       };
-      style.normal.textColor = color;
+      if (_font != null) style.font = _font;
+      style.normal.textColor = Color.white; // mau that chinh bang contentColor
       return style;
     }
 
-    private static void Fill(Rect rect, Color color)
+    // Style 9-slice bo goc voi ban kinh cho truoc (tao texture mot lan, dung lai)
+    private GUIStyle Round(int radius)
+    {
+      if (_rounded.TryGetValue(radius, out var style)) return style;
+
+      var size = radius * 2 + 2;
+      var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+      {
+        filterMode = FilterMode.Bilinear,
+        wrapMode = TextureWrapMode.Clamp,
+        hideFlags = HideFlags.HideAndDontSave
+      };
+      var pixels = new Color32[size * size];
+      for (var py = 0; py < size; py++)
+      {
+        for (var px = 0; px < size; px++)
+        {
+          var cx = Mathf.Clamp(px + 0.5f, radius, size - radius);
+          var cy = Mathf.Clamp(py + 0.5f, radius, size - radius);
+          var dx = px + 0.5f - cx;
+          var dy = py + 0.5f - cy;
+          var alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+          pixels[py * size + px] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+        }
+      }
+      texture.SetPixels32(pixels);
+      texture.Apply(false, true);
+      _textures.Add(texture);
+
+      style = new GUIStyle { border = new RectOffset(radius, radius, radius, radius) };
+      style.normal.background = texture;
+      _rounded[radius] = style;
+      return style;
+    }
+
+    private void Fill(Rect rect, Color color, int radius)
     {
       var saved = GUI.color;
       GUI.color = color;
-      GUI.DrawTexture(rect, Texture2D.whiteTexture);
+      GUI.Box(rect, GUIContent.none, Round(radius));
       GUI.color = saved;
+    }
+
+    private static Rect Grow(Rect rect, float amount)
+    {
+      return new Rect(rect.x - amount, rect.y - amount, rect.width + amount * 2f, rect.height + amount * 2f);
+    }
+
+    private static void Label(Rect rect, string text, GUIStyle style, Color color, bool shadow = true)
+    {
+      var saved = GUI.contentColor;
+      if (shadow)
+      {
+        GUI.contentColor = new Color(0f, 0f, 0f, 0.45f * color.a);
+        GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, style);
+      }
+      GUI.contentColor = color;
+      GUI.Label(rect, text, style);
+      GUI.contentColor = saved;
     }
   }
 }

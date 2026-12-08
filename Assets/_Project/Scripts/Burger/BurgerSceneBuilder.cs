@@ -19,6 +19,8 @@ namespace HandTrackingProject.Burger
     [SerializeField] private float _cameraPitch = 42f;
     [Tooltip("Be ngang ban nhin thay o giua man hinh. Lon = thay nhieu hon, do vat nho lai.")]
     [SerializeField] private float _visibleWidth = 12f;
+    [Tooltip("Camera ngam vao diem z nay tren ban. Lon hon = ca canh tut xuong thap hon tren man hinh (de thay ro tay). 0.2 = ban cu.")]
+    [SerializeField] private float _lookAtZ = 1.4f;
 
     [Header("Bo cuc tren ban")]
     [SerializeField] private float _itemWidth = 0.9f;
@@ -101,14 +103,15 @@ namespace HandTrackingProject.Burger
       CreateBell(processor, field);
     }
 
-    // Dat camera tren cao, nhin nghieng xuong giua ban. Tay duoc tinh theo camera nen van khop.
+    // Dat camera tren cao, nhin nghieng xuong ban. Tay duoc tinh theo camera nen van khop.
+    // Diem camera ngam (0, 0, _lookAtZ): dat xa hon thi cac vat o gan hon se hien thap hon tren man hinh.
     private void SetupCamera(Camera cam)
     {
       var halfFov = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
       var distance = _visibleWidth / (2f * halfFov * Mathf.Max(cam.aspect, 0.5f));
       var rotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
       cam.transform.rotation = rotation;
-      cam.transform.position = new Vector3(0f, 0f, 0.2f) - rotation * Vector3.forward * distance;
+      cam.transform.position = new Vector3(0f, 0f, _lookAtZ) - rotation * Vector3.forward * distance;
     }
 
     private static void SetupLight()
