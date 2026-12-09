@@ -3,10 +3,12 @@ using HandTrackingProject.Gestures;
 using HandTrackingProject.Interaction;
 using HandTrackingProject.Processing;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace HandTrackingProject.Burger
 {
-  // Dung can bep nhin nghieng xuong ban khi bam Play: camera, ban, tuong + ke, 6 hop nguyen lieu, thot + dia, chuong.
+  // Dung can bep nhin nghieng xuong ban khi bam Play: camera, ban, tuong + ke, 6 khay nguyen lieu, dia, chuong.
+  // Co the gan model 3D (khay, hop burger, chuong...) va texture be mat (tuong, ban, ...). De trong = khoi mau tam.
   // Dat tren cung GameObject voi LandmarkProcessor, GestureDetector, OrderManager, GameHUD.
   // Toa do: mat ban la y = 0; x sang phai; z ra xa camera.
   //
@@ -33,10 +35,14 @@ namespace HandTrackingProject.Burger
     [SerializeField] private float _itemWidth = 0.9f;
     [Tooltip("Khoang cach tam giua 2 hop nguyen lieu.")]
     [SerializeField] private float _binPitch = 1.3f;
-    [Tooltip("Vi tri hang hop theo chieu xa/gan (z). Lon = hang hop o xa hon, cach thot nhieu hon.")]
+    [Tooltip("Vi tri hang hop theo chieu xa/gan (z). Lon = hang hop o xa hon, cach dia nhieu hon.")]
     [SerializeField] private float _binRowPositionZ = 1.7f;
+    [Tooltip("Chieu sau (xa/gan) cua moi khay. Khay model se duoc keo gian cho vua be sau nay.")]
+    [SerializeField] private float _binDepth = 1f;
     [SerializeField] private float _plateSize = 1.9f;
-    [SerializeField] private float _boardZ = -0.6f;
+    [Tooltip("Vi tri dia theo chieu xa/gan (z).")]
+    [FormerlySerializedAs("_boardZ")]
+    [SerializeField] private float _plateZ = -0.6f;
     [Tooltip("Do cao vat bay len khi cam. Phai cao hon chong burger.")]
     [SerializeField] private float _carryHeight = 1.1f;
 
@@ -46,12 +52,37 @@ namespace HandTrackingProject.Burger
     [Tooltip("Khoang cach doc giua 2 tang ke.")]
     [SerializeField] private float _shelfSpacing = 1.4f;
 
+    [Header("Ban va san")]
+    [Tooltip("Be ngang mat ban. Nho hon thi de lo gach san hai ben; phai lon hon hang khay va chuong.")]
+    [SerializeField] private float _counterWidth = 11f;
+
+    [Header("Hop burger (chi de trang tri, sau nay dung de giao don)")]
+    [Tooltip("Vi tri hop tren ban (X ngang, Y = xa gan theo truc z). Chi dung khi da gan model hop.")]
+    [SerializeField] private Vector2 _burgerBoxPosition = new Vector2(-2.7f, -0.3f);
+    [SerializeField] private float _burgerBoxWidth = 1.3f;
+
     [Header("Chuong giao don (cham tay vao la keu)")]
     [Tooltip("Vi tri chuong tren ban (X ngang, Y = xa gan theo truc z). De trong tam voi cua tay.")]
     [SerializeField] private Vector2 _bellPosition = new Vector2(2.4f, -0.2f);
     [SerializeField] private float _bellWidth = 0.8f;
 
+    [Header("Texture be mat (de trong = mau tron). Keo file _Color va _NormalGL vao.")]
+    [Tooltip("Tuong sau (Tiles011).")]
+    [SerializeField] private SurfaceSlot _wallSurface = new SurfaceSlot
+      { Tint = new Color(1f, 0.9f, 0.74f), UnitSize = 5f, Smoothness = 0.3f };
+    [Tooltip("Gach lot san (Tiles111). San nam duoi mat ban, lo ra hai ben ban.")]
+    [SerializeField] private SurfaceSlot _floorSurface = new SurfaceSlot
+      { Tint = Color.white, UnitSize = 3f, Smoothness = 0.4f };
+    [Tooltip("Mat ban (Metal009).")]
+    [SerializeField] private SurfaceSlot _counterSurface = new SurfaceSlot
+      { Tint = new Color(0.9f, 0.92f, 0.95f), UnitSize = 3f, Smoothness = 0.4f, Metallic = 0.1f };
+
     [Header("Model 3D (de trong = khoi mau tam). Keo file .glb da import vao o 'Prefab'.")]
+    [Tooltip("Khay dung nguyen lieu (food_warming_tray). Xoay Y = 90 de khay nam ngang.")]
+    [SerializeField] private ModelSlot _trayModel = new ModelSlot { Rotation = new Vector3(0f, 90f, 0f) };
+    [Tooltip("Do cao day khay / tong chieu cao khay. 0.26 cho model food_warming_tray; doi neu doi model khay khac.")]
+    [Range(0f, 0.6f)] [SerializeField] private float _trayFloorFraction = 0.26f;
+    [SerializeField] private ModelSlot _burgerBoxModel = new ModelSlot();
     [SerializeField] private ModelSlot _plateModel = new ModelSlot();
     [SerializeField] private ModelSlot _bellModel = new ModelSlot();
     [SerializeField] private ModelSlot _bottomBunModel = new ModelSlot();
@@ -61,11 +92,11 @@ namespace HandTrackingProject.Burger
     [SerializeField] private ModelSlot _tomatoModel = new ModelSlot();
     [SerializeField] private ModelSlot _topBunModel = new ModelSlot();
 
-    private const float BoardTop = 0.08f;       // mat tren thot
-    private const float BinFloor = 0.1f;        // mat tren day hop
-    private const float BinDepth = 0.9f;
+    private const float FloorY = -0.8f;         // mat san (day mat ban)
+    private const float BinFloor = 0.1f;        // mat tren day khay
     private const float WallZ = 3.7f;           // tuong sau
     private const float ShelfZ = 3.4f;          // ke nam sat tuong sau
+    private const int FitPointCount = 6;           // 3 diem moi ben x 2 ben
     private const float FitSideMargin = 0.5f;   // le ben ngoai hang hop / chuong khi can khung
 
     private struct Recipe
@@ -120,6 +151,7 @@ namespace HandTrackingProject.Burger
       SetupLight();
       BuildKitchen();
       CreatePlate();
+      CreateBurgerBox();
 
       for (var i = 0; i < Bins.Length; i++)
       {
@@ -142,19 +174,20 @@ namespace HandTrackingProject.Burger
       if (_fitPoints != null) BuildFitPoints();
     }
 
-    // Cac diem BAT BUOC phai nam trong khung hinh: goc truoc thot, goc hang hop, ke tren tuong, o hai ben.
+    // Cac diem BAT BUOC phai nam trong khung hinh: mep truoc dia, goc hang hop, ke tren tuong, o hai ben.
     private void BuildFitPoints()
     {
       var binsHalfWidth = Bins.Length * _binPitch * 0.5f;
       var halfWidth = Mathf.Max(binsHalfWidth, _bellPosition.x + _bellWidth) + FitSideMargin;
-      var boardFrontZ = _boardZ - (_plateSize + 0.7f) * 0.5f - 0.1f;
-      var binBackZ = _binRowPositionZ + BinDepth * 0.5f + 0.1f;
+      var boardFrontZ = _plateZ - _plateSize * 0.5f - 0.15f; // mep truoc cua dia
+      var binBackZ = _binRowPositionZ + _binDepth * 0.5f + 0.1f;
       var shelfTopY = _shelfBaseHeight + 0.4f;
 
-      if (_fitPoints == null)
+      // Cap phat (hoac cap phat lai neu sai kich thuoc, vd sau khi sua code luc dang Play)
+      if (_fitPoints == null || _fitPoints.Length != FitPointCount || _fitLocal == null || _fitLocal.Length != FitPointCount)
       {
-        _fitPoints = new Vector3[6];
-        _fitLocal = new Vector3[6];
+        _fitPoints = new Vector3[FitPointCount];
+        _fitLocal = new Vector3[FitPointCount];
       }
       var index = 0;
       for (var side = -1; side <= 1; side += 2)
@@ -247,9 +280,14 @@ namespace HandTrackingProject.Burger
     // Mat ban, tuong sau, 2 tang ke co do vat (chi de trang tri, khong do bong, khong va cham)
     private void BuildKitchen()
     {
-      Box("Counter", new Vector3(0f, -0.4f, -0.7f), new Vector3(40f, 0.8f, 8.6f), new Color(0.66f, 0.68f, 0.72f), true);
-      Box("BackWall", new Vector3(0f, 3f, WallZ), new Vector3(40f, 6.4f, 0.2f), new Color(0.95f, 0.83f, 0.62f), false);
-      Box("Backsplash", new Vector3(0f, 0.9f, WallZ - 0.12f), new Vector3(40f, 1.8f, 0.05f), new Color(0.86f, 0.88f, 0.9f), false);
+      // Co texture thi dung texture (kich thuoc be mat = kich thuoc mat nhin thay), khong thi dung mau tron
+      // San nam duoi mat ban, hai ben ban se lo gach san. San co va cham de vat roi khong roi mai.
+      Box("Floor", new Vector3(0f, FloorY - 0.05f, -4f), new Vector3(60f, 0.1f, 15.2f), new Color(0.75f, 0.55f, 0.4f), true,
+        PrimitiveType.Cube, _floorSurface.CreateMaterial(_material, 60f, 15.2f));
+      Box("Counter", new Vector3(0f, -0.4f, -0.7f), new Vector3(_counterWidth, 0.8f, 8.6f), new Color(0.66f, 0.68f, 0.72f), true,
+        PrimitiveType.Cube, _counterSurface.CreateMaterial(_material, _counterWidth, 8.6f));
+      Box("BackWall", new Vector3(0f, 2.7f, WallZ), new Vector3(40f, 7f, 0.2f), new Color(0.95f, 0.83f, 0.62f), false,
+        PrimitiveType.Cube, _wallSurface.CreateMaterial(_material, 40f, 7f));
 
       var shelfColor = new Color(0.52f, 0.55f, 0.62f);
       var bottle = new Color[] { new Color(0.85f, 0.15f, 0.12f), new Color(1f, 0.8f, 0.15f), Color.white };
@@ -284,12 +322,9 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    // Thot go + cai dia nam tren thot
+    // Cai dia nam thang tren mat ban (khong con thot)
     private void CreatePlate()
     {
-      Box("Board", new Vector3(0f, BoardTop * 0.5f, _boardZ),
-        new Vector3(_plateSize + 0.9f, BoardTop, _plateSize + 0.7f), new Color(0.78f, 0.58f, 0.36f), true);
-
       GameObject plate = null;
       if (Has(_plateModel))
       {
@@ -297,7 +332,7 @@ namespace HandTrackingProject.Burger
         var visual = ModelFit.Fit(_plateModel, root.transform, _plateSize, out var size);
         if (visual != null)
         {
-          root.transform.position = new Vector3(0f, BoardTop + size.y * 0.5f, _boardZ);
+          root.transform.position = new Vector3(0f, size.y * 0.5f, _plateZ);
           root.AddComponent<BoxCollider>().size = size;
           plate = root;
         }
@@ -309,24 +344,46 @@ namespace HandTrackingProject.Burger
 
       if (plate == null)
       {
-        plate = Box("Plate", new Vector3(0f, BoardTop + 0.05f, _boardZ),
+        plate = Box("Plate", new Vector3(0f, 0.05f, _plateZ),
           new Vector3(_plateSize, 0.1f, _plateSize), Color.white, true);
       }
       plate.AddComponent<BurgerPlate>();
     }
 
-    // Mot hop chua kieu khay inox: day co va cham, thanh hop chi de nhin (keo vat ra ngang khong bi ket)
+    // Hop burger dat canh dia, chi de trang tri (khong va cham)
+    private void CreateBurgerBox()
+    {
+      if (!Has(_burgerBoxModel)) return;
+
+      var root = new GameObject("BurgerBox");
+      var visual = ModelFit.Fit(_burgerBoxModel, root.transform, _burgerBoxWidth, out var size);
+      if (visual == null)
+      {
+        Destroy(root);
+        return;
+      }
+      root.transform.position = new Vector3(_burgerBoxPosition.x, size.y * 0.5f, _burgerBoxPosition.y);
+    }
+
+    // Mot khay nguyen lieu: day co va cham (vat nam o day); thanh khay la model 3D, hoac khoi inox neu chua gan model.
     private void CreateBin(Recipe recipe, float x)
     {
       var width = _binPitch - 0.12f;
       var steel = new Color(0.14f, 0.15f, 0.18f);
       var z = _binRowPositionZ;
 
-      Box("BinFloor " + recipe.Type, new Vector3(x, BinFloor * 0.5f, z), new Vector3(width, BinFloor, BinDepth), steel, true);
-      Box("BinBack", new Vector3(x, BinFloor + 0.275f, z + BinDepth * 0.5f), new Vector3(width, 0.55f, 0.06f), steel, false);
-      Box("BinFront", new Vector3(x, BinFloor + 0.14f, z - BinDepth * 0.5f), new Vector3(width, 0.28f, 0.06f), steel, false);
-      Box("BinLeft", new Vector3(x - width * 0.5f, BinFloor + 0.275f, z), new Vector3(0.06f, 0.55f, BinDepth), steel, false);
-      Box("BinRight", new Vector3(x + width * 0.5f, BinFloor + 0.275f, z), new Vector3(0.06f, 0.55f, BinDepth), steel, false);
+      var floor = Box("BinFloor " + recipe.Type, new Vector3(x, BinFloor * 0.5f, z), new Vector3(width, BinFloor, _binDepth), steel, true);
+      if (CreateTrayModel(x, z))
+      {
+        floor.GetComponent<Renderer>().enabled = false; // model khay da co day, chi giu lai va cham
+      }
+      else
+      {
+        Box("BinBack", new Vector3(x, BinFloor + 0.275f, z + _binDepth * 0.5f), new Vector3(width, 0.55f, 0.06f), steel, false);
+        Box("BinFront", new Vector3(x, BinFloor + 0.14f, z - _binDepth * 0.5f), new Vector3(width, 0.28f, 0.06f), steel, false);
+        Box("BinLeft", new Vector3(x - width * 0.5f, BinFloor + 0.275f, z), new Vector3(0.06f, 0.55f, _binDepth), steel, false);
+        Box("BinRight", new Vector3(x + width * 0.5f, BinFloor + 0.275f, z), new Vector3(0.06f, 0.55f, _binDepth), steel, false);
+      }
 
       var go = new GameObject("Spawner " + recipe.Type);
       go.transform.position = new Vector3(x, BinFloor + recipe.Thickness * 0.5f + 0.05f, z);
@@ -334,6 +391,25 @@ namespace HandTrackingProject.Burger
       var spawner = go.AddComponent<IngredientSpawner>();
       spawner.Configure(recipe.Type, _material, recipe.Color,
         new Vector3(_itemWidth, recipe.Thickness, _itemWidth), ModelFor(recipe.Type), BinFloor);
+    }
+
+    // Khay model 3D: vua be ngang khay, keo gian cho vua be sau, ha xuong de mat day trong khay ngang BinFloor
+    private bool CreateTrayModel(float x, float z)
+    {
+      if (!Has(_trayModel)) return false;
+
+      var root = new GameObject("Tray");
+      var visual = ModelFit.Fit(_trayModel, root.transform, _binPitch - 0.06f, out var size);
+      if (visual == null)
+      {
+        Destroy(root);
+        return false;
+      }
+
+      // Chi keo gian theo truc z (xa/gan). Model chi xoay boi goc 90 do nen khong bi meo.
+      root.transform.localScale = new Vector3(1f, 1f, _binDepth / Mathf.Max(size.z, 0.01f));
+      root.transform.position = new Vector3(x, BinFloor + size.y * (0.5f - _trayFloorFraction), z);
+      return true;
     }
 
     // Cai chuong tren ban: cham tay vao la giao (hoac choi lai khi het mang)
@@ -392,7 +468,7 @@ namespace HandTrackingProject.Burger
 
     // Hop/tru dat o toa do the gioi. solid = co va cham (do roi vao); trang tri thi khong va cham va khong do bong.
     private GameObject Box(string boxName, Vector3 center, Vector3 size, Color color, bool solid,
-      PrimitiveType type = PrimitiveType.Cube)
+      PrimitiveType type = PrimitiveType.Cube, Material materialOverride = null)
     {
       var box = GameObject.CreatePrimitive(type);
       box.name = boxName;
@@ -400,8 +476,15 @@ namespace HandTrackingProject.Burger
       box.transform.localScale = size;
 
       var boxRenderer = box.GetComponent<Renderer>();
-      boxRenderer.sharedMaterial = _material;
-      boxRenderer.material.color = color;
+      if (materialOverride != null)
+      {
+        boxRenderer.sharedMaterial = materialOverride; // vat lieu co texture, mau da nam trong vat lieu
+      }
+      else
+      {
+        boxRenderer.sharedMaterial = _material;
+        boxRenderer.material.color = color;
+      }
       if (!solid)
       {
         Destroy(box.GetComponent<Collider>());
