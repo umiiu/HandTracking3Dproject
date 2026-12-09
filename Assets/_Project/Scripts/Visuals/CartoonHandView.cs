@@ -1,11 +1,19 @@
+using HandTrackingProject.Core;
 using HandTrackingProject.Processing;
 using UnityEngine;
 
 namespace HandTrackingProject.Visuals
 {
-  // Hien ban tay cartoon theo goc nhin cua NGUOI CHOI: mu ban tay quay ve phia nguoi choi, ngon chi len tren
-  // man hinh va hoi nghieng vao trong. Tu the dat theo CAMERA (khong theo mat ban) nen luon thay ro ban tay.
-  // Do cong cua tung ngon lay tu tay that. Tay trai dung model tay trai, tay phai dung model tay phai.
+  // Hien ban tay cartoon (model 3D co rig) theo GOC NHIN CUA NGUOI CHOI: mu ban tay quay ve phia camera,
+  // ngon chi len tren man hinh va hoi nghieng vao trong. Do cong tung ngon lay tu tay that.
+  //
+  // Chon model tay trai/phai:
+  //   1. Hoc "tay that thuoc loai nao" tu cac ngon dang gap (ngon chi gap ve phia long ban tay).
+  //   2. Moi tay khi VUA xuat hien bat dau tu gia dinh theo o (Left/Right slot) cua LandmarkProcessor.
+  //   3. Chi doi quyet dinh khi bang chung vuot nguong (hysteresis), nen tay khong nhay trai-phai.
+  //   4. Neu anh camera dang bi lat guong (selfie) thi loai tay trong du lieu nguoc voi tay that:
+  //      script tu doc co nay tu ICameraPreview (cung GameObject), hoac dung o "Image Is Mirrored".
+  // Co ca 2 model (the_hand va the_hand_left) thi dung dung model theo tay that va lat diem tracking neu can.
   [DefaultExecutionOrder(200)]
   public class CartoonHandView : MonoBehaviour
   {
@@ -17,27 +25,42 @@ namespace HandTrackingProject.Visuals
     [Tooltip("Keo DebugMat vao day de phu mau cartoon len model (model goc khong co mau).")]
     [SerializeField] private Material _material;
     [SerializeField] private Color _color = new Color(1f, 0.92f, 0.8f);
-    [Tooltip("Da do san tu file the_hand.glb (de TAT). Chi doi neu ban doi sang model tay khac.")]
+    [Tooltip("Da do san tu file the_hand.glb (de TAT). Chi doi neu ban doi sang model tay khac va thay long/mu ban tay bi nguoc.")]
     [SerializeField] private bool _modelNormalPointsToPalm = false;
 
     [Header("Goc nhin cua nguoi choi")]
-    [Tooltip("Ngon tay nghieng vao trong man hinh bao nhieu do (0 = chi thang len tren man hinh, 90 = chi thang vao man hinh). Nen 30-45.")]
-    [SerializeField] private float _pitchDown = 35f;
+    [Tooltip("Ngon tay nghieng vao trong man hinh bao nhieu do (0 = chi thang len tren, 90 = chi thang vao man hinh). Nen 25-45.")]
+    [SerializeField] private float _pitchDown = 25f;
     [Tooltip("Tay ao nghieng trai/phai theo tay that bao nhieu. 0 = luon thang, 1 = theo het.")]
     [SerializeField, Range(0f, 1f)] private float _yawFollow = 0.6f;
     [Tooltip("Goc nghieng toi da sang trai/phai (do).")]
     [SerializeField] private float _maxYaw = 70f;
-    [Tooltip("Tick neu tay trai that lai hien thanh tay phai (nhan trai/phai bi doi cho). Doi truoc khi bam Play.")]
-    [SerializeField] private bool _swapLeftRight = false;
-
-    [Header("Hien thi")]
-    [Tooltip("Phong to / thu nho so voi ban tay that. Nho hon 1 thi tay ao nho hon tay that, do che vat.")]
-    [SerializeField] private float _sizeMultiplier = 0.8f;
+    [Tooltip("Do muot cua goc nghieng (giay). Cao hon = it rung hon nhung cham hon. 0 = tat.")]
+    [SerializeField] private float _rollSmoothing = 0.08f;
+    [Tooltip("Phong to / thu nho so voi ban tay that.")]
+    [SerializeField] private float _sizeMultiplier = 0.6f;
     [Tooltip("Tu tat HandSkinView (ban tay ong tron cu) khi dung tay cartoon.")]
     [SerializeField] private bool _hideOldSkin = true;
 
+    [Header("Nhan biet tay trai / phai")]
+    [Tooltip("Tu doc viec anh camera co bi lat guong hay khong tu provider (khuyen dung).")]
+    [SerializeField] private bool _autoDetectImageMirror = true;
+    [Tooltip("Chi dung khi tat Auto Detect: anh dua cho MediaPipe co bi lat guong khong (khop voi 'Mirror Horizontally' cua provider).")]
+    [SerializeField] private bool _imageIsMirrored = true;
+    [Tooltip("Tick neu tay trai that lai hien thanh tay phai (dao ket qua cuoi cung).")]
+    [SerializeField] private bool _swapLeftRight = false;
+    [Tooltip("Do manh cua gia dinh ban dau theo o Left/Right khi tay vua xuat hien.")]
+    [SerializeField] private float _slotPriorStrength = 1.5f;
+    [Tooltip("Bang chung phai vuot nguong nay moi doi loai tay. Cao hon = on dinh hon nhung sua sai cham hon.")]
+    [SerializeField] private float _switchThreshold = 1.0f;
+    [Tooltip("Moi frame cong bao nhieu diem bang chung tu cac ngon dang gap.")]
+    [SerializeField] private float _voteGain = 0.15f;
+    [Tooltip("Ghi Console moi khi tay doi loai trai/phai (de bao loi).")]
+    [SerializeField] private bool _logSideChanges = false;
+
     private const int HandCount = 2;
     private const string WristBone = "Hand_Base_02";
+    private const float MaxScore = 3f;
 
     // Xuong tung ngon (tu goc den dau ngon): cai, tro, giua, ap ut, ut
     private static readonly string[][] FingerBones =
@@ -65,47 +88,62 @@ namespace HandTrackingProject.Visuals
       public Vector3 RestWristPosition;
       public Quaternion RestFrameInverse;
       public float RestLength;
-      public bool NormalPointsToPalm; // phap tuyen (cong thuc) cua model nay chi ve long ban tay hay mu ban tay
+      public bool IsRightHandModel;      // model nay la tay phai hay tay trai
+      public bool NormalPointsToPalm;    // phap tuyen (cong thuc) cua model chi ve long ban tay hay mu ban tay
       public readonly Vector3[] Points = new Vector3[21];
     }
 
+    // Trang thai nhan biet rieng cho tung o tay
+    private class HandState
+    {
+      public bool WasTracked;
+      public float Score;               // > 0: phap tuyen du lieu chi ve long ban tay. < 0: chi ve mu
+      public bool NormalPointsToPalm;   // quyet dinh hien tai (co hysteresis)
+      public float Roll;                // goc nghieng trai/phai da lam muot
+      public int ShownSide;             // 0 = chua co, 1 = tay phai, 2 = tay trai (de log)
+    }
+
     private LandmarkProcessor _processor;
-    private readonly Rig[] _rigs = new Rig[HandCount];
-    // Diem > 0: phap tuyen cua tay that chi ve long ban tay. < 0: chi ve mu ban tay. Cang xa 0 cang chac.
-    private readonly float[] _palmScore = new float[HandCount];
+    private ICameraPreview _preview;
+    private Transform _viewTransform;
+    private readonly Rig[] _rightRigs = new Rig[HandCount];
+    private readonly Rig[] _leftRigs = new Rig[HandCount];   // null neu khong co model tay trai
+    private readonly HandState[] _states = { new HandState(), new HandState() };
     private Material _materialInstance;
+
+    private bool ImageIsMirrored
+    {
+      get
+      {
+        if (_autoDetectImageMirror && _preview != null) return _preview.PreviewFlipHorizontally;
+        return _imageIsMirrored;
+      }
+    }
 
     private void Awake()
     {
       _processor = GetComponent<LandmarkProcessor>();
-      if (_processor == null || _handPrefab == null || _material == null)
+      _preview = GetComponent<ICameraPreview>();
+      if (_processor == null || _processor.ViewCamera == null || _handPrefab == null || _material == null)
       {
-        Debug.LogError("CartoonHandView needs LandmarkProcessor on the same GameObject, plus Hand Prefab and Material assigned.");
+        Debug.LogError("CartoonHandView needs LandmarkProcessor (with a camera) on the same GameObject, plus Hand Prefab and Material assigned.");
         enabled = false;
         return;
       }
-      if (_mirroredHandPrefab == null)
-      {
-        Debug.LogWarning("CartoonHandView: Mirrored Hand Prefab trong, tay trai se dung chung model tay phai.");
-      }
+      _viewTransform = _processor.ViewCamera.transform;
 
       _materialInstance = new Material(_material) { color = _color };
       for (var h = 0; h < HandCount; h++)
       {
-        var isLeftHand = (h == LandmarkProcessor.LeftIndex) != _swapLeftRight;
-        var useMirrored = isLeftHand && _mirroredHandPrefab != null;
-        _rigs[h] = BuildRig(useMirrored ? _mirroredHandPrefab : _handPrefab,
-          isLeftHand ? "LeftCartoonHand" : "RightCartoonHand",
-          useMirrored ? !_modelNormalPointsToPalm : _modelNormalPointsToPalm);
-        if (_rigs[h] == null)
-        {
-          enabled = false;
-          return;
-        }
+        var side = h == LandmarkProcessor.LeftIndex ? "Left" : "Right";
+        _rightRigs[h] = BuildRig(_handPrefab, side + "CartoonHand_R", true);
+        if (_rightRigs[h] == null) { enabled = false; return; }
 
-        // Gia thuyet ban dau (tu anh thuc te): du lieu tay trai la hinh "tay phai" va nguoc lai (anh bi soi guong).
-        // Se tu sua khi tay that gap ngon.
-        _palmScore[h] = h == LandmarkProcessor.LeftIndex ? -0.5f : 0.5f;
+        if (_mirroredHandPrefab != null)
+        {
+          _leftRigs[h] = BuildRig(_mirroredHandPrefab, side + "CartoonHand_L", false);
+          if (_leftRigs[h] == null) { enabled = false; return; }
+        }
       }
     }
 
@@ -116,7 +154,7 @@ namespace HandTrackingProject.Visuals
       if (oldSkin != null) oldSkin.enabled = false;
     }
 
-    private Rig BuildRig(GameObject prefab, string rigName, bool normalPointsToPalm)
+    private Rig BuildRig(GameObject prefab, string rigName, bool isRightHandModel)
     {
       var holder = new GameObject(rigName).transform;
       var instance = Instantiate(prefab, holder, false);
@@ -153,11 +191,19 @@ namespace HandTrackingProject.Visuals
         return null;
       }
 
-      var rig = new Rig { Holder = holder, Chains = chains, AllBones = all, NormalPointsToPalm = normalPointsToPalm };
+      var rig = new Rig
+      {
+        Holder = holder,
+        Chains = chains,
+        AllBones = all,
+        IsRightHandModel = isRightHandModel,
+        // Model tay trai (lat guong) co phap tuyen nguoc voi model tay phai
+        NormalPointsToPalm = isRightHandModel ? _modelNormalPointsToPalm : !_modelNormalPointsToPalm
+      };
       rig.RestLocal = new Quaternion[all.Length];
       for (var i = 0; i < all.Length; i++) rig.RestLocal[i] = all[i].localRotation;
 
-      // Khung "ban tay" luc nghi (holder dang o goc toa do, khong xoay, ti le 1): co tay -> khop giua, phap tuyen
+      // Khung "ban tay" luc nghi (holder o goc toa do, khong xoay, ti le 1): co tay -> khop giua, phap tuyen
       var wristPosition = wrist.position;
       var forward = chains[2][0].position - wristPosition;
       var normal = Vector3.Cross(chains[1][0].position - wristPosition, chains[4][0].position - wristPosition);
@@ -180,12 +226,83 @@ namespace HandTrackingProject.Visuals
 
     private void LateUpdate()
     {
+      var imageMirrored = ImageIsMirrored;
       for (var h = 0; h < HandCount; h++)
       {
         var hand = _processor.GetHand(h);
-        var shown = hand.IsTracked && Apply(_rigs[h], hand.Positions, h);
-        _rigs[h].Holder.gameObject.SetActive(shown);
+        var state = _states[h];
+        Rig shown = null;
+
+        if (hand.IsTracked)
+        {
+          if (!state.WasTracked)
+          {
+            // Tay vua xuat hien: bat dau lai tu gia dinh theo o Left/Right
+            ResetState(state, h, imageMirrored);
+            state.WasTracked = true;
+          }
+          shown = ShowHand(h, hand.Positions, state, imageMirrored);
+        }
+        else
+        {
+          state.WasTracked = false;
+        }
+
+        SetVisible(_rightRigs[h], shown == _rightRigs[h]);
+        SetVisible(_leftRigs[h], shown != null && shown == _leftRigs[h]);
       }
+    }
+
+    private static void SetVisible(Rig rig, bool visible)
+    {
+      if (rig == null || rig.Holder == null) return;
+      if (rig.Holder.gameObject.activeSelf != visible) rig.Holder.gameObject.SetActive(visible);
+    }
+
+    // Gia dinh ban dau: o Left = tay trai that, o Right = tay phai that. Doi sang "loai tay trong du lieu"
+    // (anh lat guong thi nguoc lai) roi doi thanh diem bang chung ban dau.
+    private void ResetState(HandState state, int handIndex, bool imageMirrored)
+    {
+      var realIsRight = (handIndex == LandmarkProcessor.RightIndex) != _swapLeftRight;
+      var dataLooksRight = realIsRight != imageMirrored;
+      // Du lieu "trong nhu tay phai" thi phap tuyen chi ve long ban tay <=> model tay phai cung the
+      var normalToPalm = dataLooksRight == _modelNormalPointsToPalm;
+      state.Score = (normalToPalm ? 1f : -1f) * _slotPriorStrength;
+      state.NormalPointsToPalm = normalToPalm;
+      state.Roll = 0f;
+      state.ShownSide = 0;
+    }
+
+    // Cap nhat nhan biet, chon model, dat tay ao. Tra ve rig dang hien (hoac null neu khong ve duoc).
+    private Rig ShowHand(int handIndex, Vector3[] source, HandState state, bool imageMirrored)
+    {
+      var rawNormal = Vector3.Cross(source[5] - source[0], source[17] - source[0]);
+      if (rawNormal.sqrMagnitude < 1e-8f) return null;
+
+      // Hoc: ngon dang gap cho biet phap tuyen chi ve long hay mu ban tay
+      state.Score = Mathf.Clamp(state.Score + _voteGain * PalmVote(source, rawNormal.normalized), -MaxScore, MaxScore);
+      // Hysteresis: chi doi quyet dinh khi bang chung vuot nguong ngoai o nguoc lai
+      if (state.Score > _switchThreshold) state.NormalPointsToPalm = true;
+      else if (state.Score < -_switchThreshold) state.NormalPointsToPalm = false;
+
+      var dataLooksRight = state.NormalPointsToPalm == _modelNormalPointsToPalm;
+      var realIsRight = (dataLooksRight != imageMirrored) != _swapLeftRight;
+
+      // Chon model: co du 2 model thi dung model dung loai tay that, khong thi chi co model tay phai
+      var rig = (_leftRigs[handIndex] != null && !realIsRight) ? _leftRigs[handIndex] : _rightRigs[handIndex];
+      // Du lieu khac chieu voi model (vd tay trai that nhung anh lat guong) thi lat guong cac diem
+      var mirrorPoints = dataLooksRight != rig.IsRightHandModel;
+
+      if (!Apply(rig, source, state, mirrorPoints)) return null;
+
+      var side = rig.IsRightHandModel ? 1 : 2;
+      if (_logSideChanges && side != state.ShownSide)
+      {
+        Debug.Log("[CartoonHandView] Slot " + handIndex + " now shows " + (rig.IsRightHandModel ? "RIGHT" : "LEFT") +
+                  " hand (score " + state.Score.ToString("0.00") + ", imageMirrored " + imageMirrored + ")");
+      }
+      state.ShownSide = side;
+      return rig;
     }
 
     // Moi ngon dai dang gap cho biet "long ban tay nam o phia nao" cua phap tuyen. Cho diem: +1 = long ban tay.
@@ -212,23 +329,23 @@ namespace HandTrackingProject.Visuals
       return vote;
     }
 
-    private bool Apply(Rig rig, Vector3[] source, int handIndex)
+    private bool Apply(Rig rig, Vector3[] source, HandState state, bool mirrorPoints)
     {
-      var rawNormal = Vector3.Cross(source[5] - source[0], source[17] - source[0]);
-      var across = source[17] - source[5];
-      if (rawNormal.sqrMagnitude < 1e-8f || across.sqrMagnitude < 1e-8f) return false;
-      across.Normalize();
-
-      // Hoc xem du lieu tay that co phap tuyen chi ve long hay mu ban tay (tu cac ngon dang gap)
-      _palmScore[handIndex] = Mathf.Clamp(_palmScore[handIndex] + 0.15f * PalmVote(source, rawNormal.normalized), -3f, 3f);
-      var trackedPointsToPalm = _palmScore[handIndex] > 0f;
-
-      // Du lieu khac chieu voi model (anh bi soi guong): lat guong cac diem qua mat phang doc long ban tay
-      var mirror = trackedPointsToPalm != rig.NormalPointsToPalm;
       var q = rig.Points;
-      for (var i = 0; i < q.Length; i++)
+      if (mirrorPoints)
       {
-        q[i] = mirror ? source[i] - 2f * Vector3.Dot(source[i] - source[9], across) * across : source[i];
+        // Lat guong cac diem qua mat phang doc long ban tay (qua khop giua, phap tuyen = huong ngang cua tay)
+        var across = source[17] - source[5];
+        if (across.sqrMagnitude < 1e-8f) return false;
+        across.Normalize();
+        for (var i = 0; i < q.Length; i++)
+        {
+          q[i] = source[i] - 2f * Vector3.Dot(source[i] - source[9], across) * across;
+        }
+      }
+      else
+      {
+        for (var i = 0; i < q.Length; i++) q[i] = source[i];
       }
 
       var forward = q[9] - q[0];
@@ -241,16 +358,21 @@ namespace HandTrackingProject.Visuals
       var toLocal = Quaternion.Inverse(Quaternion.LookRotation(forward, normal));
 
       // Khung HIEN THI tinh trong he toa do CAMERA: ngon chi len tren man hinh, mu ban tay huong ve camera.
-      // 1) base: forward = len tren (camera up), phap tuyen mu ban tay = ve phia camera (Vector3.back)
-      // 2) nghieng ngon vao trong man hinh (quanh truc ngang cua camera) -> thay duoc ca mu va ngon
-      // 3) nghieng trai/phai (quanh truc nhin cua camera) theo huong tay that tren anh webcam
-      var cameraRotation = _processor.ViewCamera.transform.rotation;
-      var viewDirection = _processor.ViewCamera.transform.InverseTransformDirection(forward);
-      var roll = Mathf.Clamp(Mathf.Atan2(viewDirection.x, viewDirection.y) * Mathf.Rad2Deg * _yawFollow, -_maxYaw, _maxYaw);
+      var cameraRotation = _viewTransform.rotation;
+      var viewDirection = _viewTransform.InverseTransformDirection(forward);
+
+      // Goc nghieng trai/phai theo huong tay tren anh. Khi ngon tay chi thang vao/ra camera, huong tren mat phang anh
+      // gan nhu bang 0 va goc nhay lung tung => giam dan ve 0 trong truong hop do.
+      var planarRatio = new Vector2(viewDirection.x, viewDirection.y).magnitude / Mathf.Max(viewDirection.magnitude, 1e-5f);
+      var targetRoll = Mathf.Clamp(Mathf.Atan2(viewDirection.x, viewDirection.y) * Mathf.Rad2Deg * _yawFollow, -_maxYaw, _maxYaw);
+      targetRoll *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.45f, planarRatio));
+      var blend = _rollSmoothing > 0f ? 1f - Mathf.Exp(-Time.deltaTime / _rollSmoothing) : 1f;
+      state.Roll = Mathf.Lerp(state.Roll, targetRoll, blend);
+
       // Phap tuyen model chi ve mu ban tay -> mu quay ve camera. Chi ve long ban tay -> nguoc lai
       var normalToward = rig.NormalPointsToPalm ? Vector3.forward : Vector3.back;
       var display = cameraRotation
-                    * Quaternion.Euler(0f, 0f, -roll)
+                    * Quaternion.Euler(0f, 0f, -state.Roll)
                     * Quaternion.Euler(_pitchDown, 0f, 0f)
                     * Quaternion.LookRotation(Vector3.up, normalToward);
       var dataToDisplay = display * toLocal;
@@ -292,17 +414,20 @@ namespace HandTrackingProject.Visuals
 
     private void OnDisable()
     {
-      foreach (var rig in _rigs)
+      for (var h = 0; h < HandCount; h++)
       {
-        if (rig != null && rig.Holder != null) rig.Holder.gameObject.SetActive(false);
+        SetVisible(_rightRigs[h], false);
+        SetVisible(_leftRigs[h], false);
+        _states[h].WasTracked = false;
       }
     }
 
     private void OnDestroy()
     {
-      foreach (var rig in _rigs)
+      for (var h = 0; h < HandCount; h++)
       {
-        if (rig != null && rig.Holder != null) Destroy(rig.Holder.gameObject);
+        if (_rightRigs[h] != null && _rightRigs[h].Holder != null) Destroy(_rightRigs[h].Holder.gameObject);
+        if (_leftRigs[h] != null && _leftRigs[h].Holder != null) Destroy(_leftRigs[h].Holder.gameObject);
       }
       if (_materialInstance != null) Destroy(_materialInstance);
     }
