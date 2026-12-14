@@ -1,11 +1,16 @@
 <linker>
-  <!-- Giu lai cac thanh phan ma GameObject.CreatePrimitive can khi build -->
+  <!-- Giu lai cac thanh phan ma GameObject.CreatePrimitive can khi build (Cube=Box, Sphere, Cylinder=Capsule) -->
   <assembly fullname="UnityEngine.PhysicsModule">
     <type fullname="UnityEngine.BoxCollider" preserve="all" />
     <type fullname="UnityEngine.SphereCollider" preserve="all" />
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all" />
   </assembly>
   <assembly fullname="UnityEngine.CoreModule">
     <type fullname="UnityEngine.MeshFilter" preserve="all" />
     <type fullname="UnityEngine.MeshRenderer" preserve="all" />
+  </assembly>
+  <!-- Chu 3D tren bang hieu food truck (TextMesh) -->
+  <assembly fullname="UnityEngine.TextRenderingModule">
+    <type fullname="UnityEngine.TextMesh" preserve="all" />
   </assembly>
 </linker>
