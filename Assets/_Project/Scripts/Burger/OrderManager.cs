@@ -31,6 +31,10 @@ namespace HandTrackingProject.Burger
     [Tooltip("Thoi gian khong bao gio giam xuong duoi ti le nay (0.5 = mot nua).")]
     [Range(0.2f, 1f)] [SerializeField] private float _minTimeScale = 0.5f;
 
+    [Header("Danh gia sao (theo ti le thoi gian con lai)")]
+    [Range(0f, 1f)] [SerializeField] private float _threeStarTime = 0.4f;
+    [Range(0f, 1f)] [SerializeField] private float _twoStarTime = 0.15f;
+
     [Header("Diem")]
     [SerializeField] private int _pointsPerIngredient = 20;
     [SerializeField] private int _bonusPerSecondLeft = 2;
@@ -52,8 +56,31 @@ namespace HandTrackingProject.Burger
     // Het mang. Diem, diem cao nhat va IsNewBest da duoc cap nhat truoc khi su kien nay phat ra.
     public event Action GameEnded;
 
+    // Van choi moi bat dau (lan dau hoac choi lai)
+    public event Action GameStarted;
+
+    private bool _useCustomers;
+
+    // true = dang cho khach toi quay, chua co don va chua dem gio
+    public bool IsWaiting { get; private set; }
+
+    // CustomerQueueManager goi: tu nay don chi bat dau khi goi BeginNextOrder
+    public void UseCustomers() => _useCustomers = true;
+
+    public void BeginNextOrder()
+    {
+      if (!IsRunning || !IsWaiting) return;
+      StartNewOrder();
+    }
+
     private readonly List<IngredientType> _order = new List<IngredientType>();
     private BurgerPlate _plate;
+
+    // Ket qua cua don VUA xong (dung cho bang ket qua va cam xuc khach)
+    public int LastStars { get; private set; }            // 0 = hong, 1..3 = giao dung
+    public int LastIngredientPoints { get; private set; }
+    public int LastTimeBonus { get; private set; }
+    public int LastStreakBonus { get; private set; }
 
     public bool IsRunning { get; private set; }
     public bool IsGameOver { get; private set; }
@@ -87,7 +114,7 @@ namespace HandTrackingProject.Burger
         StartGame();
       }
 
-      if (!IsRunning) return;
+      if (!IsRunning || IsWaiting) return;
 
       TimeLeft -= Time.deltaTime;
       if (TimeLeft <= 0f) Finish(DeliveryResult.TimedOut, -_timeoutPenalty);
@@ -116,16 +143,16 @@ namespace HandTrackingProject.Burger
     // Giao don: so burger tren dia voi don hang
     public void Deliver()
     {
-      if (!IsRunning || _plate == null) return;
+      if (!IsRunning || IsWaiting || _plate == null) return;
       var stack = _plate.Stack;
       if (stack.Count == 0) return; // dia trong thi bo qua, tranh bam nham
 
       if (IsCorrect(stack))
       {
-        var points = _pointsPerIngredient * _order.Count +
-                     _bonusPerSecondLeft * Mathf.CeilToInt(Mathf.Max(0f, TimeLeft)) +
-                     _streakBonus * Mathf.Min(Streak, _maxStreakSteps);
-        Finish(DeliveryResult.Correct, points);
+        LastIngredientPoints = _pointsPerIngredient * _order.Count;
+        LastTimeBonus = _bonusPerSecondLeft * Mathf.CeilToInt(Mathf.Max(0f, TimeLeft));
+        LastStreakBonus = _streakBonus * Mathf.Min(Streak, _maxStreakSteps);
+        Finish(DeliveryResult.Correct, LastIngredientPoints + LastTimeBonus + LastStreakBonus);
       }
       else
       {
@@ -144,11 +171,27 @@ namespace HandTrackingProject.Burger
       IsNewBest = false;
       IsGameOver = false;
       IsRunning = true;
-      StartNewOrder();
+      GameStarted?.Invoke();
+      QueueNextOrder();
+    }
+
+    // Co khach: cho khach toi quay. Khong co khach (khong dung he thong khach): ra don ngay nhu cu.
+    private void QueueNextOrder()
+    {
+      if (!_useCustomers)
+      {
+        StartNewOrder();
+        return;
+      }
+      IsWaiting = true;
+      _order.Clear();
+      TimeLeft = 0f;
+      RefreshProgress();
     }
 
     private void StartNewOrder()
     {
+      IsWaiting = false;
       OrderNumber++;
       GenerateOrder();
 
@@ -191,6 +234,10 @@ namespace HandTrackingProject.Burger
 
     private void Finish(DeliveryResult result, int points)
     {
+      var timeFraction = TimeLeft / Mathf.Max(TimeLimit, 0.01f);
+      if (result != DeliveryResult.Correct) LastStars = 0;
+      else LastStars = timeFraction >= _threeStarTime ? 3 : timeFraction >= _twoStarTime ? 2 : 1;
+
       var before = Score;
       Score = Mathf.Max(0, Score + points); // diem khong xuong duoi 0
 
@@ -213,7 +260,7 @@ namespace HandTrackingProject.Burger
         EndGame();
         return;
       }
-      StartNewOrder();
+      QueueNextOrder();
     }
 
     private void EndGame()

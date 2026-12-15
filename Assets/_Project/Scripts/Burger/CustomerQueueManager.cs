@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HandTrackingProject.Burger
+{
+  // Sinh khach, xep hang, va noi khach voi OrderManager:
+  //   khach dau hang toi noi -> bat dau don -> thanh kien nhan = thoi gian don -> giao/het gio -> phan ung -> roi di.
+  // BurgerSceneBuilder tu them component nay, khong can gan bang tay.
+  public class CustomerQueueManager : MonoBehaviour
+  {
+    [Header("Hang cho (x). Phan tu dau tien = khach dang goi mon (ben trai)")]
+    [SerializeField] private float[] _slotX = { -2.85f, 0.15f, 3.15f };
+    [SerializeField] private float _enterX = 8f;
+    [SerializeField] private float _exitX = -8f;
+
+    [Header("Nhip (giay)")]
+    [SerializeField] private float _spawnInterval = 3f;
+    [Tooltip("Khach dung lai the hien cam xuc bao lau truoc khi di.")]
+    [SerializeField] private float _reactSeconds = 1.4f;
+
+    private readonly List<CustomerView> _queue = new List<CustomerView>();
+    private readonly List<CustomerView> _leaving = new List<CustomerView>();
+    private ModelSlot[] _models;
+    private Func<IngredientType, ModelSlot> _ingredientModel;
+    private FoodTruckEnvironment _env;
+    private OrderManager _orders;
+    private CustomerView _reacting;
+    private float _reactUntil;
+    private float _nextSpawnAt;
+    private int _spawned;
+
+    public void Initialize(FoodTruckEnvironment env, OrderManager orders, ModelSlot[] models,
+      Func<IngredientType, ModelSlot> ingredientModel)
+    {
+      _models = models;
+      _ingredientModel = ingredientModel;
+      _env = env;
+      _orders = orders;
+      _orders.UseCustomers(); // don chi bat dau khi co khach dung o quay
+      _orders.OrderFinished += OnOrderFinished;
+      _orders.GameStarted += OnGameStarted;
+    }
+
+    private void OnDestroy()
+    {
+      if (_orders == null) return;
+      _orders.OrderFinished -= OnOrderFinished;
+      _orders.GameStarted -= OnGameStarted;
+    }
+
+    private void Update()
+    {
+      if (_orders == null) return;
+      RemoveGoneCustomers();
+
+      // Khach vua duoc phuc vu: dung dien cam xuc xong moi di, roi hang moi don len
+      if (_reacting != null && Time.time >= _reactUntil)
+      {
+        _reacting.HideBubble();
+        _reacting.WalkTo(_exitX);
+        _leaving.Add(_reacting);
+        _reacting = null;
+      }
+
+      if (!_orders.IsRunning) return;
+
+      if (_reacting == null && _queue.Count < _slotX.Length && Time.time >= _nextSpawnAt) Spawn();
+
+      // Khi nguoi truoc con dung o quay thi hang chua nhuc nhich
+      if (_reacting != null) return;
+
+      for (var i = 0; i < _queue.Count; i++) _queue[i].WalkTo(_slotX[i]);
+      if (_queue.Count == 0) return;
+
+      var front = _queue[0];
+      if (_orders.IsWaiting)
+      {
+        if (!front.HasArrived) return;
+        _orders.BeginNextOrder();
+        front.ShowOrder(_orders.CurrentOrder);
+      }
+      else
+      {
+        front.SetPatience(_orders.TimeLeft / Mathf.Max(_orders.TimeLimit, 0.01f));
+      }
+    }
+
+    private void Spawn()
+    {
+      var go = new GameObject("Customer " + (_spawned + 1));
+      go.transform.position = new Vector3(_enterX, 0f, FoodTruckEnvironment.CustomerZ);
+      var customer = go.AddComponent<CustomerView>();
+      // Co model thi xoay vong cac model, khong thi dung khach ghep khoi
+      var model = _models != null && _models.Length > 0 ? _models[_spawned % _models.Length] : null;
+      customer.Build(_env, _spawned, model, _ingredientModel);
+      customer.ShowQueued();
+      _queue.Add(customer);
+      _spawned++;
+      _nextSpawnAt = Time.time + _spawnInterval;
+    }
+
+    private void OnOrderFinished(DeliveryResult result, int points)
+    {
+      if (_queue.Count == 0) return;
+      var front = _queue[0];
+      _queue.RemoveAt(0);
+      _reacting = front;
+      _reactUntil = Time.time + _reactSeconds;
+
+      // Luc su kien nay chay, CurrentOrder va TimeLeft van la cua don vua xong
+      if (result == DeliveryResult.Correct)
+      {
+        var fast = _orders.LastStars >= 3;
+        front.React(fast ? CustomerMood.Happy : CustomerMood.Neutral, fast ? "Perfect!" : "Thanks",
+          _orders.CurrentOrder);
+      }
+      else
+      {
+        front.React(CustomerMood.Unhappy, result == DeliveryResult.Wrong ? "Wrong!" : "Too slow!", null);
+      }
+    }
+
+    // Choi lai tu dau: xoa het khach cu
+    private void OnGameStarted()
+    {
+      if (_reacting != null) Destroy(_reacting.gameObject);
+      _reacting = null;
+      foreach (var c in _queue) Destroy(c.gameObject);
+      foreach (var c in _leaving) Destroy(c.gameObject);
+      _queue.Clear();
+      _leaving.Clear();
+      _nextSpawnAt = 0f;
+    }
+
+    private void RemoveGoneCustomers()
+    {
+      for (var i = _leaving.Count - 1; i >= 0; i--)
+      {
+        if (!_leaving[i].HasArrived) continue;
+        Destroy(_leaving[i].gameObject);
+        _leaving.RemoveAt(i);
+      }
+    }
+  }
+}

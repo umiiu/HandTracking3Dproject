@@ -705,13 +705,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _material: {fileID: 2100000, guid: c466fb6a4e5140046b6f3df398e59a7e, type: 2}
-  _signFont: {fileID: 0}
-  _pitchDegrees: 36
-  _verticalPlacement: 0.5
+  _signFont: {fileID: 12800000, guid: 0ba7dc57ec59e784eadaee5da88003cd, type: 3}
+  _cameraPitch: 22
+  _framePlacement: 0.5
   _fitHorizontal: 0.95
-  _fitTop: 0.9
+  _fitTopEdge: 0.98
   _fitBottom: 0.96
-  _signFitHeight: 3
+  _viewTopHeight: 4.1
   _itemWidth: 0.9
   _binPitch: 1.3
   _binRowPositionZ: 1.7
@@ -789,6 +789,61 @@ MonoBehaviour:
     Prefab: {fileID: -1754049626813475293, guid: cc5a93fc90aab2d45a094cb87ea038d1, type: 3}
     Rotation: {x: 0, y: 0, z: 0}
     WidthScale: 1.18
+  _customerModels:
+  - Prefab: {fileID: 211280466716591218, guid: 31b36a16131ccaa489b8f753995eb986, type: 3}
+    Rotation: {x: 0, y: 0, z: 0}
+    WidthScale: 0
+  - Prefab: {fileID: 211280466716591218, guid: 1209d4668ec66ba4e81f6316cb8ab0a3, type: 3}
+    Rotation: {x: 0, y: 0, z: 0}
+    WidthScale: 0
+  - Prefab: {fileID: 211280466716591218, guid: 9728f01e86804454786e4209b06eaf66, type: 3}
+    Rotation: {x: 0, y: 0, z: 0}
+    WidthScale: 0
+  - Prefab: {fileID: 8771091787928289351, guid: a0ac99d55e4c57045a583ac83a370a06, type: 3}
+    Rotation: {x: 0, y: 0, z: 0}
+    WidthScale: 0
+  _environmentModels:
+    Buildings:
+    - Prefab: {fileID: 211280466716591218, guid: 9cd3c4f9eabfbef45a2c1b612051be6e, type: 3}
+      Rotation: {x: 0, y: 90, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 211280466716591218, guid: 195b6bbc5ff76b34c88f4e33216b966a, type: 3}
+      Rotation: {x: 0, y: 90, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 211280466716591218, guid: b1f34e2d32867324faa5fbcb7c09825d, type: 3}
+      Rotation: {x: 0, y: 90, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 211280466716591218, guid: 8fc9d414ea6652f4baf8e2b82cccfed8, type: 3}
+      Rotation: {x: 0, y: 90, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 211280466716591218, guid: e428e11ad670d664383bd9f6c6056065, type: 3}
+      Rotation: {x: 0, y: 90, z: 0}
+      WidthScale: 0
+    Cars:
+    - Prefab: {fileID: 8771091787928289351, guid: 174e869686754b94ca9d1124e46a675b, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 8771091787928289351, guid: 654379804bf9ceb41a6e7416ba463a80, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 8771091787928289351, guid: 32c5cafc733182145abc214347d25e52, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 0
+    Trees:
+    - Prefab: {fileID: 8771091787928289351, guid: 29a18085d0bc8db4281598c0edfd2a4f, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 0
+    - Prefab: {fileID: 8771091787928289351, guid: 83e27e2fc4d81414189814564fcf5ef7, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 0
+    Bench:
+      Prefab: {fileID: 8771091787928289351, guid: ccf81a85291f9164780f5cbf7f01ee1b, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 1
+    StreetLight:
+      Prefab: {fileID: 211280466716591218, guid: 55c131709a175714291c8f5684451926, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 1
 --- !u!114 &1685177159
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -803,6 +858,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _showTestDeliverButton: 0
   _messageSeconds: 2
+  _resultSeconds: 3
   _font: {fileID: 0}
 --- !u!114 &1685177160
 MonoBehaviour:
@@ -824,6 +880,8 @@ MonoBehaviour:
   _timePerIngredient: 7
   _timeShrinkPerOrder: 0.04
   _minTimeScale: 0.5
+  _threeStarTime: 0.4
+  _twoStarTime: 0.15
   _pointsPerIngredient: 20
   _bonusPerSecondLeft: 2
   _streakBonus: 10
@@ -851,7 +909,7 @@ MonoBehaviour:
   _yawFollow: 0.6
   _maxYaw: 70
   _rollSmoothing: 0.08
-  _sizeMultiplier: 0.4
+  _sizeMultiplier: 0.2
   _hideOldSkin: 1
   _autoDetectImageMirror: 1
   _imageIsMirrored: 1

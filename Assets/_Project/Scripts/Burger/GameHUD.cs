@@ -10,6 +10,8 @@ namespace HandTrackingProject.Burger
     [Tooltip("Hien nut 'Deliver (test)' bam bang chuot. Da co chuong cham nen mac dinh tat.")]
     [SerializeField] private bool _showTestDeliverButton = false;
     [SerializeField] private float _messageSeconds = 2f;
+    [Tooltip("Bang ket qua don hang hien bao lau (giay).")]
+    [SerializeField] private float _resultSeconds = 3f;
     [Tooltip("Font tuy chon (vd Lilita One, Baloo 2, Fredoka). De trong = font mac dinh cua Unity.")]
     [SerializeField] private Font _font;
 
@@ -67,6 +69,17 @@ namespace HandTrackingProject.Burger
     private string _message = "";
     private Color _messageColor = Color.white;
     private float _messageUntil;
+
+    // Bang ket qua don vua xong (chuoi tao 1 lan khi don ket thuc)
+    private float _resultUntil;
+    private DeliveryResult _result;
+    private int _resultStars;
+    private string _resultTitle = "";
+    private string _resultTotal = "";
+    private string _resultIngredients = "";
+    private string _resultTime = "";
+    private string _resultStreak = "";
+    private Texture2D _star;
 
     // BurgerSceneBuilder goi ham nay sau khi tao chuong
     public void SetBell(TouchButton bell, Camera camera)
@@ -128,6 +141,20 @@ namespace HandTrackingProject.Burger
           break;
       }
       _messageUntil = Time.unscaledTime + _messageSeconds;
+
+      _result = result;
+      _resultStars = _orders.LastStars;
+      _resultTitle = result == DeliveryResult.Correct
+        ? (_resultStars >= 3 ? "PERFECT!" : _resultStars == 2 ? "GOOD JOB!" : "SERVED")
+        : result == DeliveryResult.Wrong ? "WRONG ORDER" : "TIME'S UP";
+      _resultTotal = change;
+      if (result == DeliveryResult.Correct)
+      {
+        _resultIngredients = "+" + _orders.LastIngredientPoints;
+        _resultTime = "+" + _orders.LastTimeBonus;
+        _resultStreak = "+" + _orders.LastStreakBonus;
+      }
+      _resultUntil = Time.unscaledTime + _resultSeconds;
     }
 
     private void OnGameEnded()
@@ -166,7 +193,7 @@ namespace HandTrackingProject.Burger
       {
         DrawGameOver(centerX, height);
       }
-      else
+      else if (!_orders.IsWaiting) // chua co khach thi chua co phieu don
       {
         var x = right - 8f - TicketWidth;
         var ticketBottom = DrawTicket(x, pillsBottom + 10f);
@@ -176,6 +203,9 @@ namespace HandTrackingProject.Burger
           _orders.Deliver();
         }
       }
+
+      // Ben trai, khong che khach va ban
+      if (!_orders.IsGameOver && Time.unscaledTime <= _resultUntil) DrawResultCard(left + 8f, top + 116f);
 
       DrawBellLabel(scale);
       GUI.matrix = savedMatrix;
@@ -197,6 +227,7 @@ namespace HandTrackingProject.Burger
       Color color;
       if (_orders.IsGameOver) { main = "Game over"; color = Bad; }
       else if (Time.unscaledTime <= _messageUntil) { main = _message; color = _messageColor; }
+      else if (_orders.IsWaiting) { main = "Waiting for a customer..."; color = Color.white; }
       else { main = "Build the burger on the ticket"; color = Color.white; }
       Label(new Rect(rect.x, rect.y + 22f, rect.width, 34f), main, _headline, color);
     }
@@ -284,6 +315,82 @@ namespace HandTrackingProject.Burger
       return y + height;
     }
 
+    // Bang ket qua: tieu de, 3 sao, diem tung phan
+    private void DrawResultCard(float x, float y)
+    {
+      var correct = _result == DeliveryResult.Correct;
+      var rect = new Rect(x, y, 210f, correct ? 196f : 128f);
+      Fill(new Rect(rect.x + 3f, rect.y + 5f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.28f), 14);
+      Fill(rect, Paper, 14);
+
+      var titleColor = correct ? new Color(0.15f, 0.55f, 0.15f) : new Color(0.8f, 0.18f, 0.15f);
+      Label(new Rect(x, y + 8f, rect.width, 30f), _resultTitle, _headline, titleColor, false);
+
+      var saved = GUI.color;
+      for (var i = 0; i < 3; i++)
+      {
+        GUI.color = i < _resultStars ? new Color(1f, 0.72f, 0.05f) : new Color(0f, 0f, 0f, 0.15f);
+        GUI.DrawTexture(new Rect(x + 33f + i * 50f, y + 44f, 44f, 44f), _star);
+      }
+      GUI.color = saved;
+
+      var rowY = y + 94f;
+      if (correct)
+      {
+        ResultRow(x, rowY, "Burger", _resultIngredients);
+        ResultRow(x, rowY + 22f, "Time bonus", _resultTime);
+        ResultRow(x, rowY + 44f, "Streak", _resultStreak);
+        rowY += 68f;
+      }
+      Fill(new Rect(x + 16f, rowY, rect.width - 32f, 2f), new Color(0f, 0f, 0f, 0.2f), 1);
+      Label(new Rect(x, rowY + 5f, rect.width, 26f), _resultTotal, _headline, titleColor, false);
+    }
+
+    private void ResultRow(float x, float y, string label, string value)
+    {
+      Label(new Rect(x + 20f, y, 110f, 20f), label, _ticketTitle, PaperInk, false);
+      Label(new Rect(x + 120f, y, 70f, 20f), value, _ticketTimer, PaperInk, false);
+    }
+
+    // Tu ve ngoi sao 5 canh (khong can file anh)
+    private Texture2D MakeStar(int size)
+    {
+      var points = new Vector2[10];
+      for (var i = 0; i < 10; i++)
+      {
+        var angle = (90f + i * 36f) * Mathf.Deg2Rad;
+        var radius = size * (i % 2 == 0 ? 0.5f : 0.23f);
+        points[i] = new Vector2(size * 0.5f + Mathf.Cos(angle) * radius, size * 0.47f + Mathf.Sin(angle) * radius);
+      }
+
+      var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+      {
+        filterMode = FilterMode.Bilinear,
+        wrapMode = TextureWrapMode.Clamp,
+        hideFlags = HideFlags.HideAndDontSave
+      };
+      var pixels = new Color32[size * size];
+      for (var y = 0; y < size; y++)
+      {
+        for (var x = 0; x < size; x++)
+        {
+          var inside = false;
+          for (int i = 0, j = 9; i < 10; j = i++)
+          {
+            var a = points[i];
+            var b = points[j];
+            if ((a.y > y + 0.5f) != (b.y > y + 0.5f) &&
+                x + 0.5f < (b.x - a.x) * (y + 0.5f - a.y) / (b.y - a.y) + a.x) inside = !inside;
+          }
+          pixels[y * size + x] = new Color32(255, 255, 255, inside ? (byte)255 : (byte)0);
+        }
+      }
+      texture.SetPixels32(pixels);
+      texture.Apply(false, true);
+      _textures.Add(texture);
+      return texture;
+    }
+
     private void DrawGameOver(float centerX, float height)
     {
       var rect = new Rect(centerX - 200f, height * 0.2f, 400f, 220f);
@@ -298,7 +405,7 @@ namespace HandTrackingProject.Burger
 
       var hint = new Rect(rect.x + 40f, rect.y + 158f, rect.width - 80f, 38f);
       Fill(hint, new Color(1f, 1f, 1f, 0.1f), 19);
-      Label(hint, "Touch the bell to play again", _hint, new Color(0.9f, 0.9f, 0.9f), false);
+      Label(hint, "Hold the bell to play again", _hint, new Color(0.9f, 0.9f, 0.9f), false);
     }
 
     // Nhan "DELIVER" / "PLAY AGAIN" ngay duoi chuong; sang vang khi tay lai gan
@@ -313,10 +420,16 @@ namespace HandTrackingProject.Burger
 
       var x = screenPoint.x / scale;
       var y = (Screen.height - screenPoint.y) / scale; // OnGUI tinh Y tu tren xuong
-      var rect = new Rect(x - 62f, y + 34f, 124f, 28f);
-      var hovered = _bell.IsHovered;
-      Fill(rect, hovered ? Accent : Ink, 14);
-      Label(rect, _orders.IsGameOver ? "PLAY AGAIN" : "DELIVER", _bellLabel, hovered ? Color.black : Color.white, false);
+      var rect = new Rect(x - 80f, y + 34f, 160f, 28f);
+      var progress = _bell.HoldProgress;
+      Fill(rect, Ink, 14);
+      // Dang giu: nen vang lap day dan tu trai sang phai
+      if (progress > 0f) Fill(new Rect(rect.x, rect.y, Mathf.Max(28f, rect.width * progress), rect.height), Accent, 14);
+
+      var text = _orders.IsGameOver
+        ? (progress > 0f ? "HOLD..." : "HOLD TO REPLAY")
+        : (progress > 0f ? "HOLD..." : "HOLD TO DELIVER");
+      Label(rect, text, _bellLabel, progress > 0.5f ? Color.black : Color.white, false);
     }
 
     // ---------------- Cap nhat chuoi chu ----------------
@@ -356,6 +469,7 @@ namespace HandTrackingProject.Burger
     private void EnsureStyles()
     {
       if (_tiny != null) return;
+      _star = MakeStar(64);
       _tiny = MakeText(12, true, TextAnchor.MiddleCenter);
       _tinyLeft = MakeText(12, true, TextAnchor.MiddleLeft);
       _headline = MakeText(22, true, TextAnchor.MiddleCenter);

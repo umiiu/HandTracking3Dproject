@@ -91,6 +91,13 @@ namespace HandTrackingProject.Burger
     [SerializeField] private ModelSlot _tomatoModel = new ModelSlot();
     [SerializeField] private ModelSlot _topBunModel = new ModelSlot();
 
+    [Header("Model khach hang (de trong = khach ghep khoi)")]
+    [Tooltip("Keo file model nhan vat (FBX/glb) vao. Them nhieu o de khach khac nhau.")]
+    [SerializeField] private ModelSlot[] _customerModels = new ModelSlot[0];
+
+    [Header("Model canh ben ngoai (de trong = khoi mau tam)")]
+    [SerializeField] private EnvironmentModels _environmentModels = new EnvironmentModels();
+
     private const float FloorY = -0.8f;         // mat san (day mat ban)
     private const float CounterBackZ = -5f;     // mep ban phia nguoi choi
     private const float BinFloor = 0.1f;        // mat tren day khay
@@ -160,6 +167,18 @@ namespace HandTrackingProject.Burger
       }
 
       CreateBell(processor, field);
+      CreateCustomers();
+    }
+
+    // Khach hang: can OrderManager de biet khi nao bat dau / ket thuc don
+    private void CreateCustomers()
+    {
+      var orders = GetComponent<OrderManager>();
+      if (orders == null || TruckEnvironment == null || !TruckEnvironment.IsBuilt) return;
+
+      var queue = GetComponent<CustomerQueueManager>();
+      if (queue == null) queue = gameObject.AddComponent<CustomerQueueManager>();
+      queue.Initialize(TruckEnvironment, orders, _customerModels, ModelFor);
     }
 
     // Tinh lai camera khi doi ti le man hinh (xoay dien thoai, doi cua so) hoac khi sua so trong Inspector luc Play
@@ -288,15 +307,17 @@ namespace HandTrackingProject.Burger
       // Co texture thi dung texture (kich thuoc be mat = kich thuoc mat nhin thay), khong thi dung mau tron
       // San nam duoi mat ban, hai ben ban se lo gach san. San co va cham de vat roi khong roi mai.
       var floorDepth = FoodTruckEnvironment.WallZ + 11.6f;                  // tu z = -11.6 den tuong truoc
+      // Mat ban phai phu het be ngang man hinh: trong xe khong nhin thay san hai ben
+      var counterWidth = Mathf.Max(_counterWidth, FoodTruckEnvironment.InteriorWidth);
       var counterDepth = FoodTruckEnvironment.WallZ - 0.1f - CounterBackZ;  // ban dung sat mat trong cua tuong
       Box("Floor", new Vector3(0f, FloorY - 0.05f, FoodTruckEnvironment.WallZ - floorDepth * 0.5f), new Vector3(60f, 0.1f, floorDepth), new Color(0.75f, 0.55f, 0.4f), true,
         PrimitiveType.Cube, _floorSurface.CreateMaterial(_material, 60f, floorDepth));
-      Box("Counter", new Vector3(0f, -0.4f, CounterBackZ + counterDepth * 0.5f), new Vector3(_counterWidth, 0.8f, counterDepth), new Color(0.66f, 0.68f, 0.72f), true,
-        PrimitiveType.Cube, _counterSurface.CreateMaterial(_material, _counterWidth, counterDepth));
+      Box("Counter", new Vector3(0f, -0.4f, CounterBackZ + counterDepth * 0.5f), new Vector3(counterWidth, 0.8f, counterDepth), new Color(0.66f, 0.68f, 0.72f), true,
+        PrimitiveType.Cube, _counterSurface.CreateMaterial(_material, counterWidth, counterDepth));
 
       var environment = new GameObject("FoodTruckEnvironment");
       TruckEnvironment = environment.AddComponent<FoodTruckEnvironment>();
-      TruckEnvironment.Build(_material, _signFont, _wallSurface, _plateZ, _plateSize);
+      TruckEnvironment.Build(_material, _signFont, _wallSurface, _plateZ, _plateSize, _environmentModels);
     }
 
     private static bool Has(ModelSlot slot) => slot != null && slot.HasModel;
@@ -437,6 +458,14 @@ namespace HandTrackingProject.Burger
       button.Initialize(processor, gestures, field, visual, tint.ToArray(), normal, hover);
 
       var orders = GetComponent<OrderManager>();
+      // Am thanh dang ky TRUOC OrderManager de tieng chuong keu truoc tieng ket qua
+      if (orders != null)
+      {
+        var audio = GetComponent<GameAudio>();
+        if (audio == null) audio = gameObject.AddComponent<GameAudio>();
+        audio.Initialize(orders, button);
+      }
+
       if (orders != null) button.Pressed += orders.OnBellPressed;
       else Debug.LogWarning("BurgerSceneBuilder: OrderManager not found on this GameObject. The bell will do nothing.");
 

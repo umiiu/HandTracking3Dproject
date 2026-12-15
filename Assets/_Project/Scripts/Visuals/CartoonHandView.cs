@@ -100,6 +100,7 @@ namespace HandTrackingProject.Visuals
       public float Score;               // > 0: phap tuyen du lieu chi ve long ban tay. < 0: chi ve mu
       public bool NormalPointsToPalm;   // quyet dinh hien tai (co hysteresis)
       public float Roll;                // goc nghieng trai/phai da lam muot
+      public float PinchBlend;          // muc "dang chum" da lam muot (0..1), dung de dat vi tri tay ao
       public int ShownSide;             // 0 = chua co, 1 = tay phai, 2 = tay trai (de log)
     }
 
@@ -270,6 +271,7 @@ namespace HandTrackingProject.Visuals
       state.Score = (normalToPalm ? 1f : -1f) * _slotPriorStrength;
       state.NormalPointsToPalm = normalToPalm;
       state.Roll = 0f;
+      state.PinchBlend = 0f;
       state.ShownSide = 0;
     }
 
@@ -401,10 +403,19 @@ namespace HandTrackingProject.Visuals
         }
       }
 
-      // Khi chum, dau ngon cai + tro cua tay ao phai nam dung cho con tro (diem chum); khi xoe, khop goc ngon giua
-      // nam dung cho con tro (giua long ban tay). Chuyen muot theo muc do chum.
+      // Khi chum, dau ngon cai + tro cua tay ao phai nam dung cho con tro (diem chum); con lai (xoe, NAM) thi khop goc
+      // ngon giua nam dung cho con tro. Chuyen muot theo muc do chum.
+      // Luu y: khi NAM tay, dau ngon cai cung cham ngon tro nhung do KHONG phai chum. Neu tinh la chum thi diem neo
+      // doi tu giua long ban tay sang dau ngon => tay ao bi nhay sang ben. Phan biet bang ngon tro: chum thi dau ngon
+      // tro con vuon ra xa hon khop giua, nam thi dau ngon tro cuon vao trong.
       var palmLength = Mathf.Max(Vector3.Distance(source[0], source[9]), 1e-4f);
-      var pinch = Mathf.InverseLerp(0.8f, 0.35f, Vector3.Distance(source[4], source[8]) / palmLength);
+      var pinchTarget = Mathf.InverseLerp(0.8f, 0.35f, Vector3.Distance(source[4], source[8]) / palmLength);
+      var indexReach = Vector3.Distance(source[0], source[8]) / Mathf.Max(Vector3.Distance(source[0], source[6]), 1e-4f);
+      pinchTarget *= Mathf.InverseLerp(0.95f, 1.15f, indexReach);
+      var pinchStep = 1f - Mathf.Exp(-Time.deltaTime / 0.1f); // doi tu tu, khong giat
+      state.PinchBlend = Mathf.Lerp(state.PinchBlend, pinchTarget, pinchStep);
+      var pinch = state.PinchBlend;
+
       var realAnchor = Vector3.Lerp(source[9], (source[4] + source[8]) * 0.5f, pinch);
       var shownAnchor = Vector3.Lerp(rig.Chains[2][0].position,
         (rig.Chains[0][3].position + rig.Chains[1][3].position) * 0.5f, pinch);

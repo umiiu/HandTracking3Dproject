@@ -9,27 +9,16 @@ namespace HandTrackingProject.Burger
   // Quy uoc toa do giu nguyen cua builder: mat ban y = 0, x sang phai, z ra xa nguoi choi.
   public class FoodTruckEnvironment : MonoBehaviour
   {
-    [Header("Bang hieu (TextMesh)")]
-    [SerializeField] private string _signText = "BURGER TRUCK";
-    [Tooltip("Chieu cao tam bang. Dat ngay tren mep cua so; mep tren khoang 4.1 de khop _viewTopHeight cua BurgerSceneBuilder.")]
-    [SerializeField] private float _signHeight = 0.55f;
-    [Tooltip("Chu to/nho. Neu chu bi tran bang hoac qua be thi chinh o day (khoang 0.04 - 0.12).")]
-    [SerializeField] private float _signTextSize = 0.047f;
-
     [Header("Kich thuoc truck")]
     [Tooltip("Nua be ngang than xe (tinh tu giua).")]
-    [SerializeField] private float _truckHalfWidth = 9f;
+    [SerializeField] private float _truckHalfWidth = 13f;
     [Tooltip("Nua be ngang cua so phuc vu. Khach dung o x = -3.2..3.2 phai nam trong khoang nay.")]
-    [SerializeField] private float _windowHalfWidth = 5.2f;
+    [SerializeField] private float _windowHalfWidth = 7.7f;
     [Tooltip("Do cao mep tren cua so. Thanh ngang phia tren che mat canh phia ngoai: " +
              "cao hon = thay duoc nhieu duong pho/cay hon, thap hon = thay ro bang hieu hon.")]
     [SerializeField] private float _windowTop = 3.3f;
     [Tooltip("Do cao dinh tuong truoc (phan tren bang hieu).")]
     [SerializeField] private float _wallTop = 6.5f;
-
-    [Header("Khach hang tam (khoi hinh)")]
-    [SerializeField] private bool _showCustomers = true;
-    [SerializeField] private bool _showOrderBubbles = true;
 
     [Header("Ngoai troi")]
     [Tooltip("Vi tri (z) mat truoc day toa nha nen phia doi dien duong.")]
@@ -43,6 +32,7 @@ namespace HandTrackingProject.Burger
     private const float FloorY = -0.8f;          // mat san trong xe
     private const float StreetY = -1.7f;         // mat duong
     private const float SidewalkTopY = -1.5f;    // mat via he (khach dung o day)
+    public const float InteriorWidth = 26f;      // be ngang mat ban trong xe
     public const float WallZ = 3.0f;             // tuong truoc (co cua so phuc vu)
     private const float WallThickness = 0.2f;
     public const float CustomerZ = 4.15f;        // khach dung sat cua so
@@ -60,6 +50,7 @@ namespace HandTrackingProject.Burger
     private static readonly Color DarkWood = new Color(0.38f, 0.24f, 0.14f);
     private static readonly Color Steel = new Color(0.62f, 0.64f, 0.68f);
     private static readonly Color Charcoal = new Color(0.16f, 0.17f, 0.2f);
+    private static readonly Color PanelColor = new Color(0.24f, 0.34f, 0.32f); // son trong xe
 
     private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
     private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
@@ -77,13 +68,16 @@ namespace HandTrackingProject.Burger
     private Transform _root;
     private Material _template;
     private Font _font;
+    private Mesh _flagMesh;
+    private EnvironmentModels _models = new EnvironmentModels();
     private readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
     private readonly List<Material> _owned = new List<Material>();
 
     // Goi tu BurgerSceneBuilder.BuildKitchen(): Build(_material, _signFont, _wallSurface).
     // San + mat ban van do BurgerSceneBuilder tao (co va cham); o day chi la phan con lai cua food truck.
     // plateZ / plateSize: tuy chon, de tham "Preparation" khop voi cai dia (mac dinh khop gia tri mac dinh cua builder).
-    public void Build(Material template, Font signFont, SurfaceSlot wall, float plateZ = -0.6f, float plateSize = 1.9f)
+    public void Build(Material template, Font signFont, SurfaceSlot wall, float plateZ = -0.6f, float plateSize = 1.9f,
+      EnvironmentModels models = null)
     {
       if (_root != null) return;
       if (template == null)
@@ -93,6 +87,7 @@ namespace HandTrackingProject.Burger
       }
 
       _template = template;
+      if (models != null) _models = models;
       _font = signFont != null ? signFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
       _root = new GameObject("FoodTruckEnvironment").transform;
 
@@ -100,14 +95,12 @@ namespace HandTrackingProject.Burger
       BuildTruckShell(wall);
       BuildWindowFrame();
       BuildAwning();
-      BuildSign();
       BuildCounterDetails(plateZ, plateSize);
-      BuildWallProps();
+      BuildInterior();
       BuildOutdoorProps();
       BuildStreetFood();
       BuildBackdrop();
       BuildAnchors();
-      BuildCustomers();
       BuildLighting();
     }
 
@@ -140,7 +133,8 @@ namespace HandTrackingProject.Burger
     private void BuildTruckShell(SurfaceSlot wall)
     {
       var g = Group("Truck");
-      var orange = Mat(BrandOrange, 0.3f);
+      var panel = Mat(PanelColor, 0.35f);
+      var ceiling = Mat(DarkWood, 0.25f);
 
       // Tuong truoc: hai tru ben + thanh ngang tren + phan duoi cua so
       var wallBottom = StreetY;
@@ -153,33 +147,43 @@ namespace HandTrackingProject.Burger
       {
         AddBox("Pillar", new Vector3(side * pillarCenter, wallCenterY, WallZ),
           new Vector3(pillarWidth, wallHeight, WallThickness),
-          Surface(wall, pillarWidth, wallHeight, new Color(0.95f, 0.83f, 0.62f), 0.3f), g, true);
+          panel, g, true);
 
         // Hai dau xe (mat trong), khong do bong de khong toi san
         AddBox("EndWall", new Vector3(side * (_truckHalfWidth + 0.15f), wallCenterY, -3.8f),
-          new Vector3(0.3f, wallHeight, 15.4f), orange, g, true, false);
+          new Vector3(0.3f, wallHeight, 15.4f), panel, g, true, false);
       }
 
       var windowWidth = _windowHalfWidth * 2f;
       AddBox("Lintel", new Vector3(0f, (_windowTop + _wallTop) * 0.5f, WallZ),
-        new Vector3(windowWidth, _wallTop - _windowTop, WallThickness), orange, g, true);
+        new Vector3(windowWidth, _wallTop - _windowTop, WallThickness), ceiling, g, true);
       AddBox("UnderWindow", new Vector3(0f, (0f + wallBottom) * 0.5f, WallZ),
-        new Vector3(windowWidth, 0f - wallBottom, WallThickness), orange, g, true);
+        new Vector3(windowWidth, 0f - wallBottom, WallThickness), panel, g, true);
     }
 
     // Khung cua so + bo cua so phia ngoai + "tam chan" vo hinh (vat nem ra khong bay mat ra duong)
     private void BuildWindowFrame()
     {
       var g = Group("WindowFrame");
-      var red = Mat(BrandRed, 0.3f);
-      var yellow = Mat(BrandYellow, 0.3f);
+      var wood = Mat(Wood, 0.3f);
+      var darkWood = Mat(DarkWood, 0.3f);
+      var steel = ShinySteel();
       var w = _windowHalfWidth;
 
       AddBox("ServiceLedge", new Vector3(0f, -0.05f, LedgeZ), new Vector3(w * 2f + 0.4f, 0.1f, 0.9f),
         Mat(DarkWood, 0.3f), g);
-      AddBox("JambLeft", new Vector3(-w, _windowTop * 0.5f, WallZ), new Vector3(0.3f, _windowTop, 0.4f), red, g);
-      AddBox("JambRight", new Vector3(w, _windowTop * 0.5f, WallZ), new Vector3(0.3f, _windowTop, 0.4f), red, g);
-      AddBox("Header", new Vector3(0f, _windowTop - 0.12f, WallZ), new Vector3(w * 2f + 0.3f, 0.24f, 0.4f), yellow, g);
+      AddBox("JambLeft", new Vector3(-w, _windowTop * 0.5f, WallZ), new Vector3(0.35f, _windowTop, 0.4f), darkWood, g);
+      AddBox("JambRight", new Vector3(w, _windowTop * 0.5f, WallZ), new Vector3(0.35f, _windowTop, 0.4f), darkWood, g);
+      AddBox("Header", new Vector3(0f, _windowTop, WallZ - 0.15f), new Vector3(w * 2f + 0.4f, 0.16f, 0.5f), darkWood, g);
+      // Be cua so inox phia trong: cho cam giac dung sau quay ban hang
+      AddBox("SillSteel", new Vector3(0f, 0.04f, WallZ - 0.25f), new Vector3(w * 2f, 0.08f, 0.3f), steel, g, false, false);
+
+      // Hai cot chong mai nghieng o hai ben
+      for (var side = -1; side <= 1; side += 2)
+      {
+        AddBox("Strut", new Vector3(side * (w - 0.75f), _windowTop * 0.5f, WallZ - 0.2f),
+          new Vector3(0.22f, _windowTop + 0.2f, 0.18f), wood, g, false, false, new Vector3(0f, 0f, side * 11f));
+      }
 
       var guard = new GameObject("WindowGuard");
       guard.transform.SetParent(g, false);
@@ -213,25 +217,6 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    // Bang hieu quay mat vao TRONG xe (huong ve nguoi choi), gan tren thanh ngang phia tren cua so
-    private void BuildSign()
-    {
-      var g = Group("Sign");
-      var height = Mathf.Clamp(_signHeight, 0.5f, Mathf.Max(0.5f, _wallTop - _windowTop - 0.3f));
-      var signY = _windowTop + 0.15f + height * 0.5f;
-      var innerFace = WallZ - WallThickness * 0.5f; // mat tuong huong ve nguoi choi
-
-      AddBox("SignBorder", new Vector3(0f, signY, innerFace - 0.03f), new Vector3(8.2f, height + 0.25f, 0.06f),
-        Mat(BrandYellow, 0.3f), g, false, false);
-      AddBox("SignBoard", new Vector3(0f, signY, innerFace - 0.1f), new Vector3(7.9f, height, 0.08f),
-        Mat(BrandRed, 0.3f), g, false, false);
-      AddText("SignText", _signText, new Vector3(0f, signY, innerFace - 0.17f), Vector3.zero,
-        _signTextSize, Cream, g);
-
-      AddBurgerIcon(g, new Vector3(-3.4f, signY, innerFace - 0.2f), height * 0.9f);
-      AddBurgerIcon(g, new Vector3(3.4f, signY, innerFace - 0.2f), height * 0.9f);
-    }
-
     // ------------------------------------------------------------------
     // Cac khu vuc tren mat ban: Preparation (tham lot dia), Cooking (vi nuong trang tri). Mon duoc giao o bo cua so.
     // ------------------------------------------------------------------
@@ -260,74 +245,45 @@ namespace HandTrackingProject.Burger
     }
 
     // ------------------------------------------------------------------
-    // Ke + bang menu tren tuong hai ben cua so (nam ngoai vung choi)
-    // ------------------------------------------------------------------
-    private void BuildWallProps()
-    {
-      var g = Group("WallProps");
-      var pillarMin = _windowHalfWidth + 0.3f;
-      var pillarMax = _truckHalfWidth - 0.4f;
-      var pillarCenter = (_truckHalfWidth + _windowHalfWidth) * 0.5f;
-
-      // Tru trai: hai tang ke
-      AddShelf(g, -pillarMax, -pillarMin, 1.9f);
-      AddShelf(g, -pillarMax, -pillarMin, 3.3f);
-
-      // Tru phai: bang menu + mot tang ke phia tren
-      AddShelf(g, pillarMin, pillarMax, 3.6f);
-      var innerFace = WallZ - WallThickness * 0.5f;
-      AddBox("MenuFrame", new Vector3(pillarCenter, 2.2f, innerFace - 0.03f), new Vector3(3.2f, 2.2f, 0.06f),
-        Mat(DarkWood, 0.3f), g, false, false);
-      AddBox("MenuBoard", new Vector3(pillarCenter, 2.2f, innerFace - 0.07f), new Vector3(3.0f, 2.0f, 0.06f),
-        Mat(new Color(0.17f, 0.22f, 0.2f), 0.1f), g, false, false);
-      AddText("MenuTitle", "MENU", new Vector3(pillarCenter, 2.85f, innerFace - 0.12f), Vector3.zero, 0.06f, BrandYellow, g);
-      AddText("MenuLine1", "Classic Beef Burger", new Vector3(pillarCenter, 2.3f, innerFace - 0.12f), Vector3.zero, 0.03f, Cream, g);
-      AddText("MenuLine2", "Cheese Burger", new Vector3(pillarCenter, 1.85f, innerFace - 0.12f), Vector3.zero, 0.03f, Cream, g);
-    }
-
-    private void AddShelf(Transform parent, float xMin, float xMax, float y)
-    {
-      var steel = Mat(Steel, 0.4f);
-      var crates = new[] { Mat(new Color(0.6f, 0.4f, 0.22f), 0.2f), Mat(new Color(0.25f, 0.45f, 0.8f), 0.2f) };
-      var bottles = new[] { Mat(new Color(0.85f, 0.15f, 0.12f), 0.5f), Mat(new Color(1f, 0.8f, 0.15f), 0.5f), Mat(Color.white, 0.5f) };
-
-      AddBox("Shelf", new Vector3((xMin + xMax) * 0.5f, y, WallZ - WallThickness * 0.5f - 0.3f),
-        new Vector3(xMax - xMin, 0.08f, 0.6f), steel, parent, false, false);
-
-      var index = 0;
-      for (var x = xMin + 0.35f; x <= xMax - 0.3f; x += 0.8f)
-      {
-        var z = WallZ - WallThickness * 0.5f - 0.3f;
-        if (index % 3 == 2)
-        {
-          AddBox("Crate", new Vector3(x, y + 0.04f + 0.225f, z), new Vector3(0.65f, 0.45f, 0.45f),
-            crates[index % 2], parent, false, false);
-        }
-        else
-        {
-          AddCyl("Bottle", new Vector3(x, y + 0.04f + 0.25f, z), 0.22f, 0.5f, bottles[index % 3], parent, false);
-        }
-        index++;
-      }
-    }
-
-    // ------------------------------------------------------------------
     // Via he: cay, ban ghe, den day
     // ------------------------------------------------------------------
     private void BuildOutdoorProps()
     {
       var g = Group("Outdoor");
 
-      AddTree(g, -6.6f, 11.0f, 1.0f);
-      AddTree(g, 6.3f, 11.2f, 1.1f);
-      AddTree(g, -15f, 11.0f, 1.1f);
-      AddTree(g, 15f, 11.0f, 1.0f);
+      // Co model thi dat model, khong thi ghep khoi nhu cu
+      var treeX = new[] { -6.6f, 6.3f, -15f, 15f };
+      var treeSize = new[] { 1.0f, 1.1f, 1.1f, 1.0f };
+      for (var i = 0; i < treeX.Length; i++)
+      {
+        var foot = new Vector3(treeX[i], SidewalkTopY, 11.0f);
+        if (!PlaceModel(Pick(_models.Trees, i), g, foot, 4.8f * treeSize[i], FitMode.Height))
+          AddTree(g, foot.x, foot.z, treeSize[i]);
+      }
 
-      AddTable(g, -4.0f, 8.8f, Mat(BrandRed, 0.3f));
-      AddTable(g, 4.6f, 9.4f, Mat(BrandYellow, 0.3f));
-      AddTable(g, -9.5f, 8.6f, Mat(BrandOrange, 0.3f));
+      var tableX = new[] { -4.0f, 4.6f, -9.5f };
+      var tableZ = new[] { 8.8f, 9.4f, 8.6f };
+      var umbrellas = new[] { BrandRed, BrandYellow, BrandOrange };
+      for (var i = 0; i < tableX.Length; i++)
+      {
+        var foot = new Vector3(tableX[i], SidewalkTopY, tableZ[i]);
+        if (!PlaceModel(_models.Bench, g, foot, 2.4f, FitMode.Length))
+          AddTable(g, foot.x, foot.z, Mat(umbrellas[i], 0.3f));
+      }
 
-      AddStringLights(g, 6.2f, 6.2f, 2.95f, 0.45f);
+      // Den duong va xe chi co khi gan model
+      for (var side = -1; side <= 1; side += 2)
+      {
+        PlaceModel(_models.StreetLight, g, new Vector3(side * 4.6f, SidewalkTopY, 10.8f), 4.5f, FitMode.Height);
+      }
+
+      var carX = new[] { -5.5f, 4.0f, 13f };
+      var carZ = new[] { 12.8f, 15.3f, 12.8f };
+      for (var i = 0; i < carX.Length; i++)
+      {
+        PlaceModel(Pick(_models.Cars, i), g, new Vector3(carX[i], StreetY, carZ[i]), 4.2f, FitMode.Length);
+      }
+
     }
 
     private void AddTree(Transform parent, float x, float z, float s)
@@ -364,27 +320,6 @@ namespace HandTrackingProject.Burger
 
       AddCyl("UmbrellaPole", new Vector3(x, b + 1.1f, z), 0.07f, 2.2f, steel, parent, false);
       AddBall("UmbrellaTop", new Vector3(x, b + 2.25f, z), new Vector3(2.8f, 0.55f, 2.8f), umbrella, parent);
-    }
-
-    // Day den: hai cot + chuoi bong den phat sang (emissive), trung xuong nhe o giua
-    private void AddStringLights(Transform parent, float z, float halfSpan, float topY, float sag)
-    {
-      var pole = Mat(Charcoal, 0.3f);
-      var poleHeight = topY - SidewalkTopY;
-      for (var side = -1; side <= 1; side += 2)
-      {
-        AddCyl("LightPole", new Vector3(side * halfSpan, SidewalkTopY + poleHeight * 0.5f, z), 0.16f, poleHeight, pole, parent, false);
-      }
-
-      var warm = Mat(new Color(1f, 0.85f, 0.4f), 0.3f, true);
-      var orange = Mat(new Color(1f, 0.6f, 0.25f), 0.3f, true);
-      const int bulbs = 19;
-      for (var i = 0; i < bulbs; i++)
-      {
-        var u = (i / (bulbs - 1f)) * 2f - 1f;
-        var position = new Vector3(u * halfSpan, topY - sag * (1f - u * u), z);
-        AddBall("Bulb", position, Vector3.one * 0.24f, i % 2 == 0 ? warm : orange, parent, false);
-      }
     }
 
     // ------------------------------------------------------------------
@@ -433,7 +368,7 @@ namespace HandTrackingProject.Burger
       var offsets = new[] { new Vector3(0f, 0f, 0f), new Vector3(0.3f, 0.35f, 0.1f), new Vector3(-0.25f, 0.45f, 0.15f), new Vector3(0.05f, 0.75f, 0.05f) };
       for (var side = -1; side <= 1; side += 2)
       {
-        var anchor = new Vector3(side * 4.95f, 1.1f, 3.9f);
+        var anchor = new Vector3(side * (_windowHalfWidth - 1.6f), 1.1f, 3.9f);
         AddCyl("BalloonStick", anchor + new Vector3(0f, -0.55f, 0f), 0.04f, 1.1f, steel, g, false);
         for (var i = 0; i < offsets.Length; i++)
         {
@@ -443,102 +378,13 @@ namespace HandTrackingProject.Burger
     }
 
     // ------------------------------------------------------------------
-    // Khach hang tam (khoi hinh), dung sau cua so kieu game nau an. Chua co logic: chua di lai, chua goi mon.
-    // Moi khach la 1 GameObject rieng trong "Customers" de sau nay thay bang model 3D / cho di chuyen.
-    // ------------------------------------------------------------------
-    private void BuildCustomers()
-    {
-      if (!_showCustomers) return;
-      var g = Group("Customers");
-
-      AddCustomer(g, OrderSlot.localPosition, new Color(0.24f, 0.26f, 0.32f), new Color(0.96f, 0.76f, 0.6f),
-        new Color(0.36f, 0.22f, 0.12f), HairStyle.Short);
-      AddCustomer(g, QueueSlots[0].localPosition, new Color(0.25f, 0.5f, 0.72f), new Color(0.88f, 0.66f, 0.5f),
-        new Color(0.18f, 0.12f, 0.09f), HairStyle.Glasses);
-      AddCustomer(g, QueueSlots[1].localPosition, new Color(0.93f, 0.9f, 0.86f), new Color(0.82f, 0.58f, 0.42f),
-        new Color(0.5f, 0.3f, 0.14f), HairStyle.Long);
-    }
-
-    private enum HairStyle { Short, Long, Glasses }
-
-    private void AddCustomer(Transform parent, Vector3 feet, Color shirtColor, Color skinColor, Color hairColor,
-      HairStyle style)
-    {
-      var customer = new GameObject("Customer").transform;
-      customer.SetParent(parent, false);
-      customer.localPosition = new Vector3(feet.x, 0f, feet.z); // y = 0 ngang mat ban cho de tinh
-
-      var shirt = Mat(shirtColor, 0.15f);
-      var skin = Mat(skinColor, 0.2f);
-      var hair = Mat(hairColor, 0.25f);
-      var dark = Mat(Charcoal, 0.3f);
-      var white = Mat(Color.white, 0.3f);
-      var lips = Mat(new Color(0.72f, 0.3f, 0.3f), 0.3f);
-
-      // Than (phan duoi mat ban bi tuong che)
-      AddBox("Legs", new Vector3(0f, -0.9f, 0f), new Vector3(0.8f, 1.2f, 0.4f), dark, customer);
-      AddBox("Torso", new Vector3(0f, 0.3f, 0f), new Vector3(1.15f, 1.3f, 0.55f), shirt, customer);
-      AddBall("Shoulders", new Vector3(0f, 0.95f, 0f), new Vector3(1.35f, 0.65f, 0.6f), shirt, customer);
-      for (var side = -1; side <= 1; side += 2)
-      {
-        AddBall("Arm", new Vector3(side * 0.66f, 0.45f, 0f), new Vector3(0.34f, 1.1f, 0.4f), shirt, customer);
-        AddBall("Hand", new Vector3(side * 0.68f, -0.08f, -0.05f), Vector3.one * 0.26f, skin, customer);
-      }
-
-      // Dau va mat (mat nguoi choi nhin vao huong -z)
-      const float headY = 1.75f;
-      AddCyl("Neck", new Vector3(0f, 1.28f, 0f), 0.3f, 0.3f, skin, customer);
-      AddBall("Head", new Vector3(0f, headY, 0f), new Vector3(0.95f, 1.05f, 0.9f), skin, customer);
-      for (var side = -1; side <= 1; side += 2)
-      {
-        AddBall("EyeWhite", new Vector3(side * 0.18f, headY + 0.04f, -0.42f), new Vector3(0.19f, 0.16f, 0.08f), white, customer, false);
-        AddBall("Pupil", new Vector3(side * 0.18f, headY + 0.04f, -0.47f), Vector3.one * 0.085f, dark, customer, false);
-        AddBox("Brow", new Vector3(side * 0.19f, headY + 0.18f, -0.45f), new Vector3(0.2f, 0.045f, 0.05f), hair, customer, false, false);
-        AddBall("Ear", new Vector3(side * 0.48f, headY, 0f), new Vector3(0.14f, 0.24f, 0.16f), skin, customer);
-      }
-      AddBall("Nose", new Vector3(0f, headY - 0.09f, -0.46f), new Vector3(0.13f, 0.17f, 0.13f), skin, customer, false);
-      AddBox("Mouth", new Vector3(0f, headY - 0.27f, -0.42f), new Vector3(0.24f, 0.055f, 0.06f), lips, customer, false, false);
-
-      // Toc
-      AddBall("HairTop", new Vector3(0f, headY + 0.34f, 0.05f), new Vector3(1.04f, 0.62f, 1.0f), hair, customer);
-      AddBall("HairBack", new Vector3(0f, headY + 0.05f, 0.18f), new Vector3(1.02f, 0.95f, 0.75f), hair, customer);
-      if (style == HairStyle.Long)
-      {
-        for (var side = -1; side <= 1; side += 2)
-        {
-          AddBall("HairSide", new Vector3(side * 0.47f, headY - 0.3f, 0.05f), new Vector3(0.36f, 1.25f, 0.55f), hair, customer);
-        }
-      }
-      if (style == HairStyle.Glasses)
-      {
-        for (var side = -1; side <= 1; side += 2)
-        {
-          AddBox("GlassTop", new Vector3(side * 0.19f, headY + 0.13f, -0.51f), new Vector3(0.27f, 0.035f, 0.03f), dark, customer, false, false);
-          AddBox("GlassBottom", new Vector3(side * 0.19f, headY - 0.06f, -0.51f), new Vector3(0.27f, 0.035f, 0.03f), dark, customer, false, false);
-          AddBox("GlassSide", new Vector3(side * 0.32f, headY + 0.035f, -0.51f), new Vector3(0.035f, 0.22f, 0.03f), dark, customer, false, false);
-        }
-        AddBox("GlassBridge", new Vector3(0f, headY + 0.09f, -0.51f), new Vector3(0.12f, 0.03f, 0.03f), dark, customer, false, false);
-        AddBall("Beard", new Vector3(0f, headY - 0.38f, -0.22f), new Vector3(0.62f, 0.34f, 0.45f), hair, customer, false);
-      }
-
-      if (!_showOrderBubbles) return;
-
-      // Bong bong goi mon ben trai khach (moi chi la hinh trang tri)
-      var bubble = new Vector3(-0.98f, 1.55f, -0.1f);
-      AddBox("Bubble", bubble, new Vector3(0.75f, 0.9f, 0.05f), white, customer, false, false);
-      AddBox("BubbleTail", bubble + new Vector3(0.38f, -0.15f, 0f), new Vector3(0.2f, 0.2f, 0.04f), white, customer, false, false,
-        new Vector3(0f, 0f, 45f));
-      AddBurgerIcon(customer, bubble + new Vector3(-0.05f, 0.05f, -0.2f), 0.65f);
-      AddBox("Patience", bubble + new Vector3(0.3f, 0f, -0.04f), new Vector3(0.07f, 0.75f, 0.02f),
-        Mat(new Color(0.3f, 0.8f, 0.25f), 0.2f), customer, false, false);
-    }
-
-    // ------------------------------------------------------------------
     // Toa nha nen doi dien: chi thay phan chan (camera nhin tu tren xuong), nen tap trung cua hang tang tret
     // ------------------------------------------------------------------
     private void BuildBackdrop()
     {
       var g = Group("Backdrop");
+      if (BuildModelBackdrop(g)) return;
+
       var wallColors = new[]
       {
         new Color(0.95f, 0.87f, 0.7f), new Color(0.95f, 0.7f, 0.55f), new Color(0.7f, 0.85f, 0.78f),
@@ -572,6 +418,95 @@ namespace HandTrackingProject.Burger
           AddBox("UpperWindow", new Vector3(x - 4f + c * 4f, SidewalkTopY + 4.8f, frontZ - 0.06f), new Vector3(1.8f, 1.6f, 0.12f), glass, g, false, false);
         }
       }
+    }
+
+    // Xep cac model nha sat nhau thanh day pho. false = chua gan model (dung day nha khoi)
+    private bool BuildModelBackdrop(Transform parent)
+    {
+      var x = -40f;
+      var placed = 0;
+      for (var i = 0; x < 40f && i < 40; i++)
+      {
+        var slot = Pick(_models.Buildings, i);
+        var building = SpawnModel(slot, parent, 7f, FitMode.Height, out var size);
+        if (building == null) break;
+
+        // Mat truoc nha nam dung tai _backdropZ
+        building.localPosition = new Vector3(x + size.x * 0.5f, SidewalkTopY, _backdropZ + size.z * 0.5f);
+        x += size.x + 0.3f;
+        placed++;
+      }
+      return placed > 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Model 3D cho canh ben ngoai
+    // ------------------------------------------------------------------
+    private enum FitMode { Height, Length }
+
+    private static ModelSlot Pick(ModelSlot[] slots, int index)
+      => slots != null && slots.Length > 0 ? slots[index % slots.Length] : null;
+
+    // Dat model sao cho day model cham dung diem "foot". false = o trong hoac model loi.
+    private bool PlaceModel(ModelSlot slot, Transform parent, Vector3 foot, float target, FitMode mode)
+    {
+      var holder = SpawnModel(slot, parent, target, mode, out _);
+      if (holder == null) return false;
+      holder.localPosition = foot;
+      return true;
+    }
+
+    // Tra ve doi tuong "giu" co goc nam o GIUA DAY model, da phong dung co.
+    // Height: target = chieu cao. Length: target = chieu dai, canh dai tu xoay nam ngang theo truc x (xe, ghe).
+    private Transform SpawnModel(ModelSlot slot, Transform parent, float target, FitMode mode, out Vector3 size)
+    {
+      size = Vector3.zero;
+      if (slot == null || !slot.HasModel) return null;
+
+      var holder = new GameObject(slot.Prefab.name).transform;
+      holder.SetParent(parent, false);
+      var model = Instantiate(slot.Prefab, holder, false).transform;
+      model.localPosition = Vector3.zero;
+      model.localRotation = slot.Prefab.transform.localRotation;
+
+      foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
+
+      if (!TryBounds(model, out var bounds))
+      {
+        Debug.LogWarning("FoodTruckEnvironment: model '" + slot.Prefab.name + "' has no visible mesh.");
+        Destroy(holder.gameObject);
+        return null;
+      }
+
+      // Xoay: canh dai theo truc x, roi cong them Rotation nguoi dung chinh
+      var auto = mode == FitMode.Length && bounds.size.z > bounds.size.x ? 90f : 0f;
+      model.localRotation = Quaternion.Euler(slot.Rotation) * Quaternion.Euler(0f, auto, 0f) * model.localRotation;
+      TryBounds(model, out bounds);
+
+      var current = mode == FitMode.Height ? bounds.size.y : Mathf.Max(bounds.size.x, bounds.size.z);
+      if (current < 1e-5f)
+      {
+        Destroy(holder.gameObject);
+        return null;
+      }
+      model.localScale *= target * slot.EffectiveWidthScale / current;
+
+      // Do lai sau khi phong, dich cho giua day model ve dung goc cua holder
+      TryBounds(model, out bounds);
+      var bottom = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+      model.position += holder.position - bottom;
+      size = bounds.size;
+      return holder;
+    }
+
+    private static bool TryBounds(Transform model, out Bounds bounds)
+    {
+      var renderers = model.GetComponentsInChildren<Renderer>();
+      bounds = new Bounds();
+      if (renderers.Length == 0) return false;
+      bounds = renderers[0].bounds;
+      for (var i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+      return true;
     }
 
     // ------------------------------------------------------------------
@@ -612,6 +547,166 @@ namespace HandTrackingProject.Burger
         break;
       }
     }
+
+    // ------------------------------------------------------------------
+    // Noi that trong xe: day den, day co, may tinh tien, chai sot, hop khan giay
+    // ------------------------------------------------------------------
+    private void BuildInterior()
+    {
+      var g = Group("Interior");
+      var w = _windowHalfWidth;
+      const float z = WallZ - 0.45f;
+
+      AddGarland(g, -w, w, _windowTop - 0.08f, 0.16f, z);
+      AddRegister(g, new Vector3(-6.3f, 0f, 1.3f));
+
+      var red = Mat(BrandRed, 0.5f);
+      var yellow = Mat(BrandYellow, 0.5f);
+      var steel = ShinySteel();
+      var cream = Mat(Cream, 0.3f);
+      // Co model thi dat model (day cham mat quay), khong thi dung khoi nhu cu
+      if (!PlaceModel(_models.Ketchup, g, new Vector3(5.6f, 0f, 1.5f), 0.85f, FitMode.Height))
+      {
+        AddCyl("Ketchup", new Vector3(5.6f, 0.32f, 1.5f), 0.34f, 0.64f, red, g);
+        AddCyl("KetchupCap", new Vector3(5.6f, 0.72f, 1.5f), 0.12f, 0.16f, red, g);
+      }
+      if (!PlaceModel(_models.Mustard, g, new Vector3(6.05f, 0f, 1.2f), 0.85f, FitMode.Height))
+      {
+        AddCyl("Mustard", new Vector3(6.05f, 0.32f, 1.3f), 0.34f, 0.64f, yellow, g);
+        AddCyl("MustardCap", new Vector3(6.05f, 0.72f, 1.3f), 0.12f, 0.16f, yellow, g);
+      }
+      AddBox("NapkinHolder", new Vector3(6.7f, 0.25f, 1.2f), new Vector3(0.6f, 0.5f, 0.4f), steel, g);
+      AddBox("Napkins", new Vector3(6.7f, 0.56f, 1.2f), new Vector3(0.48f, 0.14f, 0.28f), cream, g);
+      // Ly soda: 3 ly o goc phai; chua gan model thi giu chong ly giay
+      var sodaSpots = new[] { new Vector3(5.5f, 0f, 0.35f), new Vector3(6.15f, 0f, 0.55f), new Vector3(6.0f, 0f, -0.15f) };
+      var hasSoda = false;
+      foreach (var spot in sodaSpots)
+      {
+        hasSoda |= PlaceModel(_models.Soda, g, spot, 0.8f, FitMode.Height);
+      }
+      if (hasSoda) return;
+
+      for (var i = 0; i < 4; i++)
+      {
+        AddCyl("Cup", new Vector3(5.9f, 0.09f + i * 0.14f, 0.5f), 0.42f - (i % 2) * 0.03f, 0.13f, i % 2 == 0 ? cream : red, g);
+      }
+    }
+
+    // Day bong den + day co tam giac, vong xuong theo tung nhip
+    private void AddGarland(Transform parent, float xMin, float xMax, float topY, float sag, float z)
+    {
+      const int spans = 3;
+      const int steps = 12;   // so doan day moi nhip
+      var wire = Mat(Charcoal, 0.2f);
+      var socket = Mat(new Color(0.25f, 0.22f, 0.2f), 0.4f);
+      var glow = Mat(new Color(1f, 0.82f, 0.45f), 0.3f, true);
+      var flags = new[]
+      {
+        Mat(new Color(0.55f, 0.1f, 0.1f), 0.1f), Mat(new Color(0.1f, 0.32f, 0.4f), 0.1f),
+        Mat(new Color(0.8f, 0.4f, 0.18f), 0.1f), Mat(new Color(0.5f, 0.6f, 0.28f), 0.1f)
+      };
+      var flagMesh = TriangleMesh(0.55f, 0.42f);
+      var spanWidth = (xMax - xMin) / spans;
+      var flag = 0;
+
+      for (var s = 0; s < spans; s++)
+      {
+        var previous = Vector3.zero;
+        for (var i = 0; i <= steps; i++)
+        {
+          var u = i / (float)steps;
+          var point = new Vector3(xMin + spanWidth * (s + u), topY - sag * 4f * u * (1f - u), z);
+          if (i > 0)
+          {
+            var delta = point - previous;
+            AddBox("Wire", (point + previous) * 0.5f, new Vector3(delta.magnitude + 0.01f, 0.025f, 0.025f), wire, parent,
+              false, false, new Vector3(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg));
+          }
+          previous = point;
+
+          if (i % 3 == 1)
+          {
+            AddCyl("Socket", point + new Vector3(0f, -0.07f, 0f), 0.09f, 0.11f, socket, parent, false);
+            AddBall("Bulb", point + new Vector3(0f, -0.2f, 0f), new Vector3(0.17f, 0.23f, 0.17f), glow, parent, false);
+          }
+          else if (i % 3 == 0 && i < steps)
+          {
+            AddFlag(parent, flagMesh, point + new Vector3(spanWidth / steps * 0.5f, -0.04f, 0.08f), flags[flag % flags.Length]);
+            flag++;
+          }
+        }
+      }
+    }
+
+    private void AddFlag(Transform parent, Mesh mesh, Vector3 position, Material material)
+    {
+      var go = new GameObject("Flag");
+      go.transform.SetParent(parent, false);
+      go.transform.localPosition = position;
+      go.AddComponent<MeshFilter>().sharedMesh = mesh;
+      var r = go.AddComponent<MeshRenderer>();
+      r.sharedMaterial = material;
+      r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // Tam giac chui xuong, co hai mat (nhin phia nao cung thay)
+    private Mesh TriangleMesh(float width, float height)
+    {
+      var left = new Vector3(-width * 0.5f, 0f, 0f);
+      var right = new Vector3(width * 0.5f, 0f, 0f);
+      var tip = new Vector3(0f, -height, 0f);
+      var mesh = new Mesh { name = "Flag" };
+      mesh.vertices = new[] { left, right, tip, left, tip, right };
+      mesh.triangles = new[] { 0, 1, 2, 3, 4, 5 };
+      mesh.RecalculateNormals();
+      _flagMesh = mesh;
+      return mesh;
+    }
+
+    // May tinh tien nho o goc trai quay
+    private void AddRegister(Transform parent, Vector3 position)
+    {
+      var body = Mat(Charcoal, 0.5f);
+      var key = Mat(Steel, 0.4f);
+      var screen = Mat(new Color(0.55f, 0.72f, 0.55f), 0.6f);
+      var tilt = new Vector3(-12f, 0f, 0f);
+
+      AddBox("RegisterBase", position + new Vector3(0f, 0.18f, 0f), new Vector3(1.3f, 0.36f, 1.1f), body, parent);
+      AddBox("RegisterHead", position + new Vector3(0f, 0.62f, 0.32f), new Vector3(1.2f, 0.55f, 0.3f), body, parent,
+        false, true, tilt);
+      AddBox("RegisterScreen", position + new Vector3(0f, 0.65f, 0.14f), new Vector3(0.9f, 0.34f, 0.04f), screen, parent,
+        false, false, tilt);
+      for (var row = 0; row < 3; row++)
+      {
+        for (var col = 0; col < 4; col++)
+        {
+          AddBox("Key", position + new Vector3(-0.36f + col * 0.24f, 0.385f, -0.36f + row * 0.21f),
+            new Vector3(0.17f, 0.05f, 0.14f), key, parent, false, false);
+        }
+      }
+    }
+
+    private Material ShinySteel()
+    {
+      const string key = "shiny-steel";
+      if (_materials.TryGetValue(key, out var found)) return found;
+
+      var material = new Material(_template) { name = "Env " + key };
+      material.color = new Color(0.78f, 0.8f, 0.84f);
+      if (material.HasProperty(SmoothnessId)) material.SetFloat(SmoothnessId, 0.75f);
+      if (material.HasProperty(MetallicId)) material.SetFloat(MetallicId, 0.45f);
+      _materials[key] = material;
+      _owned.Add(material);
+      return material;
+    }
+
+    // ------------------------------------------------------------------
+    // Cho he thong khach hang dung chung vat lieu va font
+    // ------------------------------------------------------------------
+    public Material SharedMaterial(Color color, float smoothness) => Mat(color, smoothness);
+
+    public void AddWorldText(Transform parent, string text, Vector3 localPosition, float size, Color color)
+      => AddText("Text", text, localPosition, Vector3.zero, size, color, parent);
 
     // ------------------------------------------------------------------
     // Ham ho tro tao hinh
@@ -719,21 +814,6 @@ namespace HandTrackingProject.Burger
       r.receiveShadows = false;
     }
 
-    // Burger nho tu cac khoi tron (icon tren bang hieu)
-    private void AddBurgerIcon(Transform parent, Vector3 center, float s)
-    {
-      var bun = Mat(new Color(0.93f, 0.66f, 0.3f), 0.3f);
-      var patty = Mat(new Color(0.33f, 0.16f, 0.08f), 0.3f);
-      var tomato = Mat(new Color(0.85f, 0.15f, 0.1f), 0.3f);
-      var lettuce = Mat(new Color(0.3f, 0.75f, 0.2f), 0.3f);
-
-      AddCyl("IconBottomBun", center + new Vector3(0f, -0.33f * s, 0f), 0.8f * s, 0.14f * s, bun, parent, false);
-      AddCyl("IconPatty", center + new Vector3(0f, -0.22f * s, 0f), 0.86f * s, 0.12f * s, patty, parent, false);
-      AddCyl("IconTomato", center + new Vector3(0f, -0.14f * s, 0f), 0.8f * s, 0.05f * s, tomato, parent, false);
-      AddCyl("IconLettuce", center + new Vector3(0f, -0.09f * s, 0f), 0.92f * s, 0.05f * s, lettuce, parent, false);
-      AddBall("IconTopBun", center + new Vector3(0f, 0.1f * s, 0f), new Vector3(0.84f * s, 0.52f * s, 0.84f * s), bun, parent, false);
-    }
-
     private void OnDestroy()
     {
       foreach (var material in _owned)
@@ -742,6 +822,7 @@ namespace HandTrackingProject.Burger
       }
       _owned.Clear();
       _materials.Clear();
+      if (_flagMesh != null) Destroy(_flagMesh);
       if (_root != null) Destroy(_root.gameObject);
     }
   }
