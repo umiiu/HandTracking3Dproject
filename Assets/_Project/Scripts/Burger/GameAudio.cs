@@ -55,6 +55,7 @@ namespace HandTrackingProject.Burger
 
       _orders.OrderFinished += OnOrderFinished;
       _orders.GameEnded += OnGameEnded;
+      _orders.WrongAttempt += OnWrongAttempt;
       if (_button != null) _button.Pressed += OnBellPressed;
     }
 
@@ -64,6 +65,7 @@ namespace HandTrackingProject.Burger
       {
         _orders.OrderFinished -= OnOrderFinished;
         _orders.GameEnded -= OnGameEnded;
+        _orders.WrongAttempt -= OnWrongAttempt;
       }
       if (_button != null) _button.Pressed -= OnBellPressed;
       if (_plate != null) _plate.StackChanged -= OnStackChanged;
@@ -101,6 +103,8 @@ namespace HandTrackingProject.Burger
 
     private void OnOrderFinished(DeliveryResult result, int points)
       => Play(result == DeliveryResult.Correct ? _correct : _wrong);
+
+    private void OnWrongAttempt(string mistake, int retriesLeft) => Play(_wrong);
 
     private void OnGameEnded() => Play(_gameOver);
 

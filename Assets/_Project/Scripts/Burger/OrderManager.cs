@@ -45,6 +45,10 @@ namespace HandTrackingProject.Burger
     [SerializeField] private int _wrongPenalty = 30;
     [SerializeField] private int _timeoutPenalty = 20;
 
+    [Header("Giao sai")]
+    [Tooltip("Giao sai mon: duoc sua lai bay nhieu lan truoc khi tinh la that bai (0 = giao sai la that bai ngay, nhu ban cu).")]
+    [SerializeField] private int _wrongRetriesPerOrder = 1;
+
     // Cac loai nhan co the xuat hien o giua don
     private static readonly IngredientType[] Fillings =
     {
@@ -58,6 +62,12 @@ namespace HandTrackingProject.Burger
 
     // Van choi moi bat dau (lan dau hoac choi lai)
     public event Action GameStarted;
+
+    // Giao sai nhung con duoc sua: (ly do sai, so lan sua con lai). Don CHUA ket thuc, dia KHONG bi xoa.
+    public event Action<string, int> WrongAttempt;
+
+    // Trang thai don thay doi (Ordering -> Preparing -> Completed -> Served / Failed)
+    public event Action<OrderData> OrderStateChanged;
 
     private bool _useCustomers;
 
@@ -75,6 +85,10 @@ namespace HandTrackingProject.Burger
 
     private readonly List<IngredientType> _order = new List<IngredientType>();
     private BurgerPlate _plate;
+    private int _wrongAttempts;
+
+    // Thong tin don hien tai / don vua xong (null truoc don dau tien)
+    public OrderData CurrentOrderData { get; private set; }
 
     // Ket qua cua don VUA xong (dung cho bang ket qua va cam xuc khach)
     public int LastStars { get; private set; }            // 0 = hong, 1..3 = giao dung
@@ -119,6 +133,7 @@ namespace HandTrackingProject.Burger
       if (!IsRunning || IsWaiting) return;
 
       TimeLeft -= Time.deltaTime;
+      if (CurrentOrderData != null) CurrentOrderData.WaitTime = Mathf.Max(0f, TimeLimit - TimeLeft);
       if (TimeLeft <= 0f) Finish(DeliveryResult.TimedOut, -_timeoutPenalty);
     }
 
@@ -160,6 +175,13 @@ namespace HandTrackingProject.Burger
       {
         // Phai tinh TRUOC Finish, vi Finish xoa dia
         LastMistake = BurgerNames.DescribeMistake(stack, _order);
+        if (_wrongAttempts < _wrongRetriesPerOrder)
+        {
+          // Cho sua lai: khong ket thuc don, khong xoa dia, khong tru mang
+          _wrongAttempts++;
+          WrongAttempt?.Invoke(LastMistake, _wrongRetriesPerOrder - _wrongAttempts);
+          return;
+        }
         Finish(DeliveryResult.Wrong, -_wrongPenalty);
       }
     }
@@ -198,12 +220,28 @@ namespace HandTrackingProject.Burger
     {
       IsWaiting = false;
       OrderNumber++;
+      _wrongAttempts = 0;
       GenerateOrder();
 
       var scale = Mathf.Max(_minTimeScale, 1f - _timeShrinkPerOrder * OrdersCompleted);
       TimeLimit = (_baseTime + _timePerIngredient * _order.Count) * scale;
       TimeLeft = TimeLimit;
+
+      CurrentOrderData = new OrderData(OrderNumber)
+      {
+        BurgerType = BurgerNames.For(_order),
+        TimeLimit = TimeLimit
+      };
+      CurrentOrderData.Ingredients.AddRange(_order);
+      SetOrderState(OrderState.Ordering);
       RefreshProgress();
+    }
+
+    private void SetOrderState(OrderState state)
+    {
+      if (CurrentOrderData == null || CurrentOrderData.State == state) return;
+      CurrentOrderData.State = state;
+      OrderStateChanged?.Invoke(CurrentOrderData);
     }
 
     private void GenerateOrder()
@@ -260,6 +298,23 @@ namespace HandTrackingProject.Burger
         Lives = Mathf.Max(0, Lives - 1);
       }
 
+      if (CurrentOrderData != null)
+      {
+        CurrentOrderData.HasResult = true;
+        CurrentOrderData.Result = result;
+        CurrentOrderData.Stars = LastStars;
+        CurrentOrderData.Points = Score - before;
+        if (result == DeliveryResult.Correct)
+        {
+          SetOrderState(OrderState.Completed);
+          SetOrderState(OrderState.Served);
+        }
+        else
+        {
+          SetOrderState(OrderState.Failed);
+        }
+      }
+
       _plate.ClearStack();
       OrderFinished?.Invoke(result, Score - before);
 
@@ -305,6 +360,11 @@ namespace HandTrackingProject.Burger
           break;
         }
       }
+
+      // Dat lop dau tien len dia = bat dau che bien
+      if (stack.Count > 0 && CurrentOrderData != null && CurrentOrderData.State == OrderState.Ordering
+          && !IsWaiting && IsRunning)
+        SetOrderState(OrderState.Preparing);
     }
   }
 }

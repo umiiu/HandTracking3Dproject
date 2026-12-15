@@ -454,6 +454,14 @@ namespace HandTrackingProject.Burger
           new Color(0.45f, 0.28f, 0.12f));
       }
 
+      // Khu vuc phuc vu: bang tron dat duoi chuong (chi de trang tri, khong va cham, khong thuoc "visual"
+      // nen khong bi phong to khi tay re vao).
+      var pad = Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, -_bellWidth * 0.4f + 0.01f, 0f),
+        new Vector3(_bellWidth * 2.2f, 0.01f, _bellWidth * 2.2f), new Color(0.85f, 0.2f, 0.15f));
+      pad.name = "ServingPad";
+      Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, -_bellWidth * 0.4f + 0.02f, 0f),
+        new Vector3(_bellWidth * 1.7f, 0.01f, _bellWidth * 1.7f), new Color(1f, 0.85f, 0.3f)).name = "ServingPadInner";
+
       var button = root.AddComponent<TouchButton>();
       button.Initialize(processor, gestures, field, visual, tint.ToArray(), normal, hover);
 

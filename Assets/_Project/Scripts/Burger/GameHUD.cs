@@ -105,6 +105,7 @@ namespace HandTrackingProject.Burger
       if (_orders == null) return;
       _orders.OrderFinished += OnOrderFinished;
       _orders.GameEnded += OnGameEnded;
+      _orders.WrongAttempt += OnWrongAttempt;
     }
 
     private void OnDisable()
@@ -112,6 +113,7 @@ namespace HandTrackingProject.Burger
       if (_orders == null) return;
       _orders.OrderFinished -= OnOrderFinished;
       _orders.GameEnded -= OnGameEnded;
+      _orders.WrongAttempt -= OnWrongAttempt;
     }
 
     private void OnDestroy()
@@ -159,6 +161,14 @@ namespace HandTrackingProject.Burger
         _resultStreak = "+" + _orders.LastStreakBonus;
       }
       _resultUntil = Time.unscaledTime + _resultSeconds;
+    }
+
+    // Giao sai nhung con duoc sua: bao ly do, khong hien bang ket qua
+    private void OnWrongAttempt(string mistake, int retriesLeft)
+    {
+      _message = string.IsNullOrEmpty(mistake) ? "Not right - fix it!" : "Not right: " + mistake + " - fix it!";
+      _messageColor = Bad;
+      _messageUntil = Time.unscaledTime + _messageSeconds;
     }
 
     private void OnGameEnded()

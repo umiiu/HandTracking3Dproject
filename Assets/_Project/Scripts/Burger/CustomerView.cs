@@ -214,6 +214,14 @@ namespace HandTrackingProject.Burger
 
     public void HideBubble() => _bubble.gameObject.SetActive(false);
 
+    // Dung cho lau qua trong hang nen bo ve (khong lien quan den don dang lam)
+    public void GiveUp(string message)
+    {
+      ClearBubble();
+      SetFace(CustomerMood.Unhappy);
+      _env.AddWorldText(_content, message, new Vector3(0f, 0f, -0.06f), 0.026f, new Color(0.8f, 0.15f, 0.12f));
+    }
+
     private void Update()
     {
       var position = transform.position;
