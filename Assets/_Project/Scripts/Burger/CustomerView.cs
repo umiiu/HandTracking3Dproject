@@ -26,6 +26,7 @@ namespace HandTrackingProject.Burger
     private Transform _browLeft, _browRight;
     private Transform _patienceBar;
     private Renderer _patienceRenderer;
+    private MoodIcon _moodIcon;   // icon mat tron canh dau (vui / buon / sot ruot)
     private float _targetX;
     private float _phase;
     private float _moodTime;
@@ -57,6 +58,9 @@ namespace HandTrackingProject.Burger
         .localEulerAngles = new Vector3(0f, 0f, 45f);
       _content = Child("Content", _bubble, Vector3.zero);
       _bubble.gameObject.SetActive(false);
+
+      // Icon cam xuc dat ben phai dau (bong bong o ben trai); an khi dang cho binh thuong
+      _moodIcon = MoodIcon.Create(transform, env, new Vector3(0.95f, 1.95f, -0.3f));
     }
 
     // Khach tam ghep tu khoi hinh
@@ -178,6 +182,7 @@ namespace HandTrackingProject.Burger
     {
       ClearBubble();
       Mood = CustomerMood.Waiting;
+      _moodIcon?.SetMood(CustomerMood.Waiting);
       BuildBurger(_content, order, new Vector3(0.01f, 0f, 0f), 0.48f, 0.9f);
 
       _patienceBar = Box("Patience", _content, new Vector3(0.31f, 0f, -0.06f), new Vector3(0.08f, 0.9f, 0.02f),
@@ -252,6 +257,7 @@ namespace HandTrackingProject.Burger
       if (mood == Mood) return;
       Mood = mood;
       _moodTime = 0f;
+      _moodIcon?.SetMood(mood); // icon cam xuc hoat dong ca voi khach model
       if (_mouth == null) return; // khach dung model: khong doi net mat
 
       var angry = mood == CustomerMood.Unhappy || mood == CustomerMood.Impatient;

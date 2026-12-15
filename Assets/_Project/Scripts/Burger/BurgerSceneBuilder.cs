@@ -168,6 +168,11 @@ namespace HandTrackingProject.Burger
 
       CreateBell(processor, field);
       CreateCustomers();
+
+      // Banner loi camera (RETRY / OPEN SETTINGS) va nhac nen: tu them neu scene chua gan tay
+      if (GetComponent<CameraStatusBanner>() == null)
+        gameObject.AddComponent<CameraStatusBanner>().SetFont(_signFont);
+      if (GetComponent<GameMusic>() == null) gameObject.AddComponent<GameMusic>();
     }
 
     // Khach hang: can OrderManager de biet khi nao bat dau / ket thuc don

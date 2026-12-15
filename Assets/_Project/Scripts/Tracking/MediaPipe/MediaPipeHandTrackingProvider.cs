@@ -66,6 +66,7 @@ namespace HandTrackingProject.Tracking
     private bool _resumeAfterPause;
 
     public bool IsRunning { get; private set; }
+    // Loi thi bat dau bang "ERROR: " + cau ngan de nguoi choi doc duoc (CameraStatusBanner hien cau nay)
     public string StatusMessage { get; private set; } = "Stopped";
     public float TrackingFps { get; private set; }
     public float LatencyMs => System.Threading.Interlocked.Read(ref _latestLatencyMs);
@@ -154,7 +155,7 @@ namespace HandTrackingProject.Tracking
       }
       catch (System.Exception e)
       {
-        Fail("Cannot create HandLandmarker: " + e);
+        Fail("Hand tracking could not start", "Cannot create HandLandmarker: " + e);
         yield break;
       }
 
@@ -163,10 +164,17 @@ namespace HandTrackingProject.Tracking
       if (!Permission.HasUserAuthorizedPermission(Permission.Camera))
       {
         StatusMessage = "Waiting for camera permission...";
-        Permission.RequestUserPermission(Permission.Camera);
+
+        // Bi tu choi thi bao loi ngay, khong cho het timeout
+        var denied = false;
+        var blocked = false;
+        var callbacks = new PermissionCallbacks();
+        callbacks.PermissionDenied += _ => denied = true;
+        callbacks.PermissionDeniedAndDontAskAgain += _ => { denied = true; blocked = true; };
+        Permission.RequestUserPermission(Permission.Camera, callbacks);
 
         var permissionWait = 0f;
-        while (!Permission.HasUserAuthorizedPermission(Permission.Camera) &&
+        while (!Permission.HasUserAuthorizedPermission(Permission.Camera) && !denied &&
                permissionWait < _permissionTimeoutSeconds)
         {
           permissionWait += Time.unscaledDeltaTime;
@@ -174,7 +182,7 @@ namespace HandTrackingProject.Tracking
         }
         if (!Permission.HasUserAuthorizedPermission(Permission.Camera))
         {
-          Fail("Camera permission was not granted");
+          Fail(blocked ? "Camera permission blocked" : "Camera permission denied");
           yield break;
         }
       }
@@ -265,7 +273,7 @@ namespace HandTrackingProject.Tracking
         }
         catch (System.Exception e)
         {
-          Fail("DetectAsync failed: " + e);
+          Fail("Hand tracking stopped unexpectedly", "DetectAsync failed: " + e);
           yield break;
         }
       }
@@ -370,12 +378,13 @@ namespace HandTrackingProject.Tracking
       return isLeft ? HandSide.Left : HandSide.Right;
     }
 
-    private void Fail(string message)
+    // userMessage: cau ngan cho nguoi choi (len StatusMessage). logDetail: chi tiet ky thuat cho Console.
+    private void Fail(string userMessage, string logDetail = null)
     {
-      Debug.LogError(message);
+      Debug.LogError(logDetail ?? userMessage);
       _routine = null;
       Release();
-      StatusMessage = "ERROR (see Console)";
+      StatusMessage = "ERROR: " + userMessage;
     }
 
     private void Release()
