@@ -9,6 +9,7 @@ namespace HandTrackingProject.Burger
   // Tao don hang, dem gio, tinh mang song, cham diem. Khong ve gi het (viec ve la cua GameHUD / GameFlowUI).
   // Dat tren cung GameObject voi BurgerSceneBuilder (cai dia duoc tao luc bam Play).
   // MOI: man hinh tieu de (Title), tam dung (Pause), ve lai Title.
+  // MOI: len level (thuong diem + mang), patty phai nuong chin moi tinh la dung.
   public class OrderManager : MonoBehaviour
   {
     private const string BestScoreKey = "HandBurger.BestScore";
@@ -54,6 +55,13 @@ namespace HandTrackingProject.Burger
     [Tooltip("Giao sai mon: duoc sua lai bay nhieu lan truoc khi tinh la that bai (0 = giao sai la that bai ngay, nhu ban cu).")]
     [SerializeField] private int _wrongRetriesPerOrder = 1;
 
+    [Header("Len level")]
+    [Tooltip("Diem thuong khi len level.")]
+    [SerializeField] private int _levelUpBonusPoints = 50;
+    [Tooltip("Len level thi duoc +1 mang (khong vuot qua Max Lives).")]
+    [SerializeField] private bool _levelUpGivesLife = true;
+    [SerializeField] private int _maxLives = 5;
+
     // Cac loai nhan co the xuat hien o giua don
     private static readonly IngredientType[] Fillings =
     {
@@ -79,6 +87,9 @@ namespace HandTrackingProject.Burger
 
     // Trang thai don thay doi (Ordering -> Preparing -> Completed -> Served / Failed)
     public event Action<OrderData> OrderStateChanged;
+
+    // Tham so: level moi. Phat SAU OrderFinished, diem thuong + mang da duoc cong.
+    public event Action<int> LevelUp;
 
     private bool _useCustomers;
 
@@ -127,6 +138,13 @@ namespace HandTrackingProject.Burger
     public int Level => 1 + OrdersCompleted / Mathf.Max(1, _ordersPerLevel);
     public float TimeLeft { get; private set; }
     public float TimeLimit { get; private set; }
+
+    // ---- Level / thuong (RewardSystem doc cac gia tri nay) ----
+    public int LevelUpBonusPoints => _levelUpBonusPoints;
+    public bool LastLevelUpGaveLife { get; private set; }
+    public int OrdersPerLevel => Mathf.Max(1, _ordersPerLevel);
+    public int OrdersIntoLevel => OrdersCompleted % OrdersPerLevel;   // tien do trong level hien tai
+    public int CurrentFillings => Mathf.Clamp(_startFillings + OrdersCompleted / OrdersPerLevel, _startFillings, _maxFillings);
 
     // Thu tu tu DUOI len TREN
     public IReadOnlyList<IngredientType> CurrentOrder => _order;
@@ -234,6 +252,8 @@ namespace HandTrackingProject.Burger
       {
         // Phai tinh TRUOC Finish, vi Finish xoa dia
         LastMistake = BurgerNames.DescribeMistake(stack, _order);
+        // Dung thu tu, dung loai nhung patty chua chin / da chay
+        if (string.IsNullOrEmpty(LastMistake)) LastMistake = NotCookedReason(stack);
         if (_wrongAttempts < _wrongRetriesPerOrder)
         {
           // Cho sua lai: khong ket thuc don, khong xoa dia, khong tru mang
@@ -268,6 +288,7 @@ namespace HandTrackingProject.Burger
       IsGameOver = false;
       IsRunning = true;
       LastMistake = "";
+      LastLevelUpGaveLife = false;
       GameStarted?.Invoke();
       QueueNextOrder();
     }
@@ -341,12 +362,33 @@ namespace HandTrackingProject.Burger
       for (var i = 0; i < stack.Count; i++)
       {
         if (stack[i].Type != _order[i]) return false;
+        if (!IsCooked(stack[i])) return false; // patty phai nuong chin
       }
       return true;
     }
 
+    // Nguyen lieu khong can nuong (khong co Cookable) luon tinh la san sang
+    private static bool IsCooked(Ingredient item)
+    {
+      var cookable = item.GetComponent<Cookable>();
+      return cookable == null || cookable.State == CookState.Cooked;
+    }
+
+    private static string NotCookedReason(IReadOnlyList<Ingredient> stack)
+    {
+      for (var i = 0; i < stack.Count; i++)
+      {
+        var cookable = stack[i].GetComponent<Cookable>();
+        if (cookable == null) continue;
+        if (cookable.State == CookState.Raw) return "patty is raw";
+        if (cookable.State == CookState.Burnt) return "patty is burnt";
+      }
+      return "";
+    }
+
     private void Finish(DeliveryResult result, int points)
     {
+      var levelBefore = Level;
       var timeFraction = TimeLeft / Mathf.Max(TimeLimit, 0.01f);
       if (result != DeliveryResult.Correct) LastStars = 0;
       else LastStars = timeFraction >= _threeStarTime ? 3 : timeFraction >= _twoStarTime ? 2 : 1;
@@ -387,6 +429,16 @@ namespace HandTrackingProject.Burger
 
       _plate.ClearStack();
       OrderFinished?.Invoke(result, Score - before);
+
+      // Len level: cong diem thuong + mang SAU khi OrderFinished da bao ket qua don nay
+      LastLevelUpGaveLife = false;
+      if (result == DeliveryResult.Correct && Level > levelBefore)
+      {
+        Score += _levelUpBonusPoints;
+        LastLevelUpGaveLife = _levelUpGivesLife && Lives < _maxLives;
+        if (LastLevelUpGaveLife) Lives++;
+        LevelUp?.Invoke(Level);
+      }
 
       if (Lives <= 0)
       {

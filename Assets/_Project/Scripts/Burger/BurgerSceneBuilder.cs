@@ -7,7 +7,7 @@ using UnityEngine.Serialization;
 
 namespace HandTrackingProject.Burger
 {
-  // Dung can bep food truck nhin nghieng xuong ban khi bam Play: camera, ban, san, 6 khay nguyen lieu, dia, chuong.
+  // Dung can bep food truck nhin nghieng xuong ban khi bam Play: camera, ban, san, 6 khay nguyen lieu, dia, chuong, bep nuong.
   // Khong gian truck ben ngoai (tuong, cua so, mai che, duong, cay...) do FoodTruckEnvironment dung.
   // Co the gan model 3D (khay, hop burger, chuong...) va texture be mat (tuong, ban, ...). De trong = khoi mau tam.
   // Dat tren cung GameObject voi LandmarkProcessor, GestureDetector, OrderManager, GameHUD.
@@ -167,12 +167,17 @@ namespace HandTrackingProject.Burger
       }
 
       CreateBell(processor, field);
+      CreateGrill(processor);
       CreateCustomers();
 
       // Banner loi camera (RETRY / OPEN SETTINGS) va nhac nen: tu them neu scene chua gan tay
       if (GetComponent<CameraStatusBanner>() == null)
         gameObject.AddComponent<CameraStatusBanner>().SetFont(_signFont);
       if (GetComponent<GameMusic>() == null) gameObject.AddComponent<GameMusic>();
+
+      // Level + phan thuong (coins, banner len level, tong ket cuoi van)
+      if (GetComponent<RewardSystem>() == null)
+        gameObject.AddComponent<RewardSystem>().SetFont(_signFont);
     }
 
     // Khach hang: can OrderManager de biet khi nao bat dau / ket thuc don
@@ -484,6 +489,16 @@ namespace HandTrackingProject.Burger
 
       var hud = GetComponent<GameHUD>();
       if (hud != null) hud.SetBell(button, processor.ViewCamera);
+    }
+
+    // Bep nuong: vung "nuong" nam tren mat vi nuong ma FoodTruckEnvironment da dung (co va cham)
+    private void CreateGrill(LandmarkProcessor processor)
+    {
+      var go = new GameObject("GrillStation");
+      go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FoodTruckEnvironment.GrillTopY,
+        FoodTruckEnvironment.GrillZ);
+      go.AddComponent<GrillStation>().Configure(processor.ViewCamera,
+        new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth), _signFont);
     }
 
     private Renderer Part(PrimitiveType type, Transform parent, Vector3 localPosition, Vector3 localScale, Color color)

@@ -41,6 +41,13 @@ namespace HandTrackingProject.Burger
     private const float LedgeZ = 3.45f;          // bo cua so phia ngoai
     private const float SlotSpacing = 3.2f;      // khoang cach giua 2 khach
 
+    // Vi nuong (BurgerSceneBuilder dat GrillStation dung cho nay)
+    public const float GrillX = -4.65f;
+    public const float GrillZ = -0.4f;
+    public const float GrillWidth = 1.7f;
+    public const float GrillDepth = 1.1f;
+    public const float GrillTopY = 0.3f;
+
     // ---- Bang mau ----
     private static readonly Color BrandOrange = new Color(0.96f, 0.52f, 0.14f);
     private static readonly Color BrandRed = new Color(0.85f, 0.2f, 0.17f);
@@ -244,7 +251,7 @@ namespace HandTrackingProject.Burger
     }
 
     // ------------------------------------------------------------------
-    // Cac khu vuc tren mat ban: Preparation (tham lot dia), Cooking (vi nuong trang tri). Mon duoc giao o bo cua so.
+    // Cac khu vuc tren mat ban: Preparation (tham lot dia), Cooking (vi nuong tuong tac). Mon duoc giao o bo cua so.
     // ------------------------------------------------------------------
     private void BuildCounterDetails(float plateZ, float plateSize)
     {
@@ -256,18 +263,18 @@ namespace HandTrackingProject.Burger
       AddCyl("PrepRing", new Vector3(0f, 0.004f, plateZ), plateSize + 1.0f, 0.008f, red, g, false);
       AddCyl("PrepMat", new Vector3(0f, 0.01f, plateZ), plateSize + 0.7f, 0.012f, mustard, g, false);
 
-      // Cooking Area: vi nuong chi de trang tri (gameplay hien chua co buoc nuong)
+      // Cooking Area: vi nuong. Than vi nuong CO va cham de patty tha xuong nam duoc tren mat vi.
+      // (GrillStation do BurgerSceneBuilder tao se nuong patty nam tren mat nay.)
       var body = Mat(Charcoal, 0.4f);
       var grate = Mat(new Color(0.3f, 0.31f, 0.34f), 0.5f);
-      var patty = Mat(new Color(0.33f, 0.16f, 0.08f), 0.3f);
-      var grill = new Vector3(-4.6f, 0f, -0.4f);
-      AddBox("GrillBody", grill + new Vector3(0f, 0.15f, 0f), new Vector3(1.6f, 0.3f, 1.1f), body, g);
+      var grill = new Vector3(GrillX, 0f, GrillZ);
+      AddBox("GrillBody", grill + new Vector3(0f, GrillTopY * 0.5f, 0f),
+        new Vector3(GrillWidth, GrillTopY, GrillDepth), body, g, true);
       for (var i = 0; i < 6; i++)
       {
-        AddBox("GrillBar", grill + new Vector3(0f, 0.31f, -0.45f + i * 0.18f), new Vector3(1.4f, 0.03f, 0.05f), grate, g, false, false);
+        AddBox("GrillBar", grill + new Vector3(0f, GrillTopY + 0.01f, -0.45f + i * 0.18f),
+          new Vector3(GrillWidth - 0.3f, 0.03f, 0.05f), grate, g, false, false);
       }
-      AddCyl("GrillPatty", grill + new Vector3(-0.35f, 0.35f, 0.1f), 0.45f, 0.06f, patty, g, false);
-      AddCyl("GrillPatty", grill + new Vector3(0.3f, 0.35f, -0.15f), 0.45f, 0.06f, patty, g, false);
     }
 
     // ------------------------------------------------------------------

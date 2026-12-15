@@ -5,6 +5,7 @@ namespace HandTrackingProject.Burger
 {
   // Mot "khay": luon co san mot nguyen lieu o day. Lay no di xa thi tu sinh cai moi.
   // Thu tu uu tien: Prefab Ingredient > model 3D (ModelSlot) > khoi hop mau tam.
+  // MOI: patty duoc gan Cookable (phai nuong tren vi nuong moi chin).
   public class IngredientSpawner : MonoBehaviour
   {
     private const float MinColliderThickness = 0.06f; // collider khong mong hon muc nay cho vat ly on dinh
@@ -70,6 +71,11 @@ namespace HandTrackingProject.Burger
       body.interpolation = RigidbodyInterpolation.Interpolate;
       // Lop mong + tay nem nhanh de xuyen qua san => dung che do va cham lien tuc
       body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+      // Patty phai nuong tren vi nuong moi chin
+      if (_type == IngredientType.Patty && item.GetComponent<Cookable>() == null)
+        item.gameObject.AddComponent<Cookable>();
+
       _current = item;
     }
 
