@@ -505,6 +505,8 @@ GameObject:
   - component: {fileID: 1685177160}
   - component: {fileID: 1685177159}
   - component: {fileID: 1685177161}
+  - component: {fileID: 1685177162}
+  - component: {fileID: 1685177163}
   m_Layer: 0
   m_Name: HandTracking
   m_TagString: Untagged
@@ -620,11 +622,12 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1685177146}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 257483178c549d143964bd4c17603d76, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _showPanel: 0
 --- !u!114 &1685177154
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -723,7 +726,7 @@ MonoBehaviour:
   _burgerBoxPosition: {x: -2.7, y: -0.3}
   _burgerBoxWidth: 1.3
   _bellPosition: {x: 4, y: -0.2}
-  _bellWidth: 0.8
+  _bellWidth: 1.09
   _wallSurface:
     ColorMap: {fileID: 2800000, guid: becb68ac5511a5142be7ca0491859c0f, type: 3}
     NormalMap: {fileID: 2800000, guid: 1d93e2a3c9d66ab4b8bb33dfc60165e1, type: 3}
@@ -762,7 +765,7 @@ MonoBehaviour:
     Rotation: {x: 0, y: 0, z: 0}
     WidthScale: 1
   _bellModel:
-    Prefab: {fileID: 0}
+    Prefab: {fileID: -6689036041284674117, guid: 738028ea0e0ef834692beffddad9fd51, type: 3}
     Rotation: {x: 0, y: 0, z: 0}
     WidthScale: 1
   _bottomBunModel:
@@ -842,6 +845,18 @@ MonoBehaviour:
       WidthScale: 1
     StreetLight:
       Prefab: {fileID: 211280466716591218, guid: 55c131709a175714291c8f5684451926, type: 3}
+      Rotation: {x: 0, y: -90, z: 0}
+      WidthScale: 1
+    Ketchup:
+      Prefab: {fileID: 211280466716591218, guid: aa20c538acaf3a74cbe8c92fba2b6a4a, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 1
+    Mustard:
+      Prefab: {fileID: 211280466716591218, guid: 9fe1b5e3ee67d33408dc8fc867ed083d, type: 3}
+      Rotation: {x: 0, y: 0, z: 0}
+      WidthScale: 1
+    Soda:
+      Prefab: {fileID: -6689036041284674117, guid: 4496626be2e461a429529b72955bccb0, type: 3}
       Rotation: {x: 0, y: 0, z: 0}
       WidthScale: 1
 --- !u!114 &1685177159
@@ -859,7 +874,7 @@ MonoBehaviour:
   _showTestDeliverButton: 0
   _messageSeconds: 2
   _resultSeconds: 3
-  _font: {fileID: 0}
+  _font: {fileID: 12800000, guid: 0ba7dc57ec59e784eadaee5da88003cd, type: 3}
 --- !u!114 &1685177160
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -872,6 +887,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddbc5ed50b3fe0243a6114f53938b058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _showTitleScreen: 1
   _startingLives: 3
   _startFillings: 1
   _maxFillings: 5
@@ -888,6 +904,7 @@ MonoBehaviour:
   _maxStreakSteps: 5
   _wrongPenalty: 30
   _timeoutPenalty: 20
+  _wrongRetriesPerOrder: 1
 --- !u!114 &1685177161
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -918,6 +935,34 @@ MonoBehaviour:
   _switchThreshold: 1
   _voteGain: 0.15
   _logSideChanges: 0
+--- !u!114 &1685177162
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685177146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d232a9ca1670d054095c9f7aa0235538, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _toastSeconds: 0.7
+  _noHandHintDelay: 1.5
+  _font: {fileID: 12800000, guid: 0ba7dc57ec59e784eadaee5da88003cd, type: 3}
+--- !u!114 &1685177163
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685177146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a747960b60b5e6418e738609218965b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _font: {fileID: 12800000, guid: 0ba7dc57ec59e784eadaee5da88003cd, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

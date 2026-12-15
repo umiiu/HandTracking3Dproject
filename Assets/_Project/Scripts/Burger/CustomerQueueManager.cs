@@ -7,6 +7,7 @@ namespace HandTrackingProject.Burger
   // Sinh khach, xep hang, va noi khach voi OrderManager:
   //   khach dau hang toi noi -> bat dau don -> thanh kien nhan = thoi gian don -> giao/het gio -> phan ung -> roi di.
   // BurgerSceneBuilder tu them component nay, khong can gan bang tay.
+  // MOI: khi nguoi choi ve man hinh tieu de thi don sach khach (nhu luc choi lai).
   public class CustomerQueueManager : MonoBehaviour
   {
     [Header("Hang cho (x). Phan tu dau tien = khach dang goi mon (ben trai)")]
@@ -43,6 +44,7 @@ namespace HandTrackingProject.Burger
       _orders.UseCustomers(); // don chi bat dau khi co khach dung o quay
       _orders.OrderFinished += OnOrderFinished;
       _orders.GameStarted += OnGameStarted;
+      _orders.ReturnedToTitle += OnGameStarted; // ve man hinh tieu de: don khach cu
     }
 
     private void OnDestroy()
@@ -50,6 +52,7 @@ namespace HandTrackingProject.Burger
       if (_orders == null) return;
       _orders.OrderFinished -= OnOrderFinished;
       _orders.GameStarted -= OnGameStarted;
+      _orders.ReturnedToTitle -= OnGameStarted;
     }
 
     private void Update()
@@ -151,7 +154,7 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    // Choi lai tu dau: xoa het khach cu
+    // Choi lai tu dau hoac ve man hinh tieu de: xoa het khach cu
     private void OnGameStarted()
     {
       if (_reacting != null) Destroy(_reacting.gameObject);

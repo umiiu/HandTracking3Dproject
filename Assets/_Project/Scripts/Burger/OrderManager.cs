@@ -6,11 +6,16 @@ namespace HandTrackingProject.Burger
 {
   public enum DeliveryResult { Correct, Wrong, TimedOut }
 
-  // Tao don hang, dem gio, tinh mang song, cham diem. Khong ve gi het (viec ve la cua GameHUD).
+  // Tao don hang, dem gio, tinh mang song, cham diem. Khong ve gi het (viec ve la cua GameHUD / GameFlowUI).
   // Dat tren cung GameObject voi BurgerSceneBuilder (cai dia duoc tao luc bam Play).
+  // MOI: man hinh tieu de (Title), tam dung (Pause), ve lai Title.
   public class OrderManager : MonoBehaviour
   {
     private const string BestScoreKey = "HandBurger.BestScore";
+
+    [Header("Man hinh")]
+    [Tooltip("Bat: vao game se hien man hinh tieu de, nguoi choi bam START (hoac giu tay tren chuong) moi bat dau.")]
+    [SerializeField] private bool _showTitleScreen = true;
 
     [Header("Mang song")]
     [Tooltip("So lan duoc sai / het gio truoc khi thua.")]
@@ -63,6 +68,12 @@ namespace HandTrackingProject.Burger
     // Van choi moi bat dau (lan dau hoac choi lai)
     public event Action GameStarted;
 
+    // Quay ve man hinh tieu de (khach cu se bi don dep)
+    public event Action ReturnedToTitle;
+
+    // Tam dung / tiep tuc. Tham so: true = dang tam dung
+    public event Action<bool> PauseChanged;
+
     // Giao sai nhung con duoc sua: (ly do sai, so lan sua con lai). Don CHUA ket thuc, dia KHONG bi xoa.
     public event Action<string, int> WrongAttempt;
 
@@ -73,6 +84,12 @@ namespace HandTrackingProject.Burger
 
     // true = dang cho khach toi quay, chua co don va chua dem gio
     public bool IsWaiting { get; private set; }
+
+    // true = dang o man hinh tieu de (chua choi)
+    public bool IsTitle { get; private set; }
+
+    // true = tam dung (Time.timeScale = 0)
+    public bool IsPaused { get; private set; }
 
     // CustomerQueueManager goi: tu nay don chi bat dau khi goi BeginNextOrder
     public void UseCustomers() => _useCustomers = true;
@@ -127,10 +144,11 @@ namespace HandTrackingProject.Burger
         _plate = FindFirstObjectByType<BurgerPlate>();
         if (_plate == null) return;
         _plate.StackChanged += RefreshProgress;
-        StartGame();
+        if (_showTitleScreen) EnterTitle();
+        else StartGame();
       }
 
-      if (!IsRunning || IsWaiting) return;
+      if (!IsRunning || IsWaiting || IsPaused) return;
 
       TimeLeft -= Time.deltaTime;
       if (CurrentOrderData != null) CurrentOrderData.WaitTime = Mathf.Max(0f, TimeLimit - TimeLeft);
@@ -140,14 +158,55 @@ namespace HandTrackingProject.Burger
     private void OnDestroy()
     {
       if (_plate != null) _plate.StackChanged -= RefreshProgress;
+      Time.timeScale = 1f; // dung de lai trang thai pause khi thoat Play
     }
 
-    // Chuong duoc bam: dang choi thi giao don, het mang thi choi lai
+    // Android dua app xuong nen / PC mat focus: tu dong tam dung de khong bi tru mang oan
+    private void OnApplicationPause(bool paused)
+    {
+      if (paused) SetPaused(true);
+    }
+
+    // Chuong duoc bam: o Title thi vao choi, dang choi thi giao don, het mang thi choi lai
     public void OnBellPressed()
     {
+      if (IsPaused) return;
+      if (IsTitle)
+      {
+        StartFromTitle();
+        return;
+      }
       if (IsGameOver) Restart();
       else Deliver();
     }
+
+    // Bam nut START o man hinh tieu de
+    public void StartFromTitle()
+    {
+      if (!IsTitle || _plate == null) return;
+      StartGame();
+    }
+
+    // Ve man hinh tieu de (tu menu pause)
+    public void ReturnToTitle()
+    {
+      if (_plate == null) return;
+      SetPaused(false);
+      _plate.ClearStack();
+      EnterTitle();
+      ReturnedToTitle?.Invoke();
+    }
+
+    public void SetPaused(bool paused)
+    {
+      if (paused && (!IsRunning || IsPaused)) return;
+      if (!paused && !IsPaused) return;
+      IsPaused = paused;
+      Time.timeScale = paused ? 0f : 1f;
+      PauseChanged?.Invoke(paused);
+    }
+
+    public void TogglePause() => SetPaused(!IsPaused);
 
     // Choi lai tu dau
     public void Restart()
@@ -160,7 +219,7 @@ namespace HandTrackingProject.Burger
     // Giao don: so burger tren dia voi don hang
     public void Deliver()
     {
-      if (!IsRunning || IsWaiting || _plate == null) return;
+      if (!IsRunning || IsWaiting || IsPaused || _plate == null) return;
       var stack = _plate.Stack;
       if (stack.Count == 0) return; // dia trong thi bo qua, tranh bam nham
 
@@ -186,8 +245,19 @@ namespace HandTrackingProject.Burger
       }
     }
 
+    private void EnterTitle()
+    {
+      IsTitle = true;
+      IsRunning = false;
+      IsGameOver = false;
+      IsWaiting = false;
+      BestScore = PlayerPrefs.GetInt(BestScoreKey, 0);
+    }
+
     private void StartGame()
     {
+      IsTitle = false;
+      SetPaused(false);
       Score = 0;
       OrdersCompleted = 0;
       OrderNumber = 0;
