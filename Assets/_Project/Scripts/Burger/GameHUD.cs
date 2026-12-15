@@ -53,6 +53,7 @@ namespace HandTrackingProject.Burger
 
     // Chuoi chu chi tao lai khi gia tri doi, tranh sinh rac moi frame
     private string _orderText = "";
+    private string _titleText = "";
     private string _scoreText = "0";
     private string _levelText = "1";
     private string _timerText = "";
@@ -61,6 +62,7 @@ namespace HandTrackingProject.Burger
     private string _bestText = "";
     private int _cachedScore = -1;
     private int _cachedOrderNumber = -1;
+    private bool _cachedWaiting;
     private int _cachedLevel = -1;
     private int _cachedSeconds = -1;
     private int _cachedStreak = -1;
@@ -132,7 +134,9 @@ namespace HandTrackingProject.Burger
           _messageColor = Good;
           break;
         case DeliveryResult.Wrong:
-          _message = "Wrong order  " + change;
+          _message = string.IsNullOrEmpty(_orders.LastMistake)
+            ? "Wrong order  " + change
+            : "Wrong: " + _orders.LastMistake + "  " + change;
           _messageColor = Bad;
           break;
         default:
@@ -214,14 +218,14 @@ namespace HandTrackingProject.Burger
 
     // ---------------- Cac khoi giao dien ----------------
 
-    // Thanh giua tren: "ORDER #n" nho + dong chinh (thong bao ket qua / huong dan)
+    // Thanh giua tren: "ORDER #n - ten mon" nho + dong chinh (thong bao ket qua / huong dan)
     private void DrawTitleBar(float centerX, float y)
     {
       var rect = new Rect(centerX - 220f, y, 440f, 60f);
       Fill(Grow(rect, 2f), Accent, 18);
       Fill(rect, Ink, 16);
 
-      Label(new Rect(rect.x, rect.y + 5f, rect.width, 18f), _orders.IsGameOver ? "FINISHED" : _orderText, _tiny, Accent);
+      Label(new Rect(rect.x, rect.y + 5f, rect.width, 18f), _orders.IsGameOver ? "FINISHED" : _titleText, _tiny, Accent);
 
       string main;
       Color color;
@@ -447,10 +451,12 @@ namespace HandTrackingProject.Burger
         _cachedScore = _orders.Score;
         _scoreText = _cachedScore.ToString();
       }
-      if (_orders.OrderNumber != _cachedOrderNumber)
+      if (_orders.OrderNumber != _cachedOrderNumber || _orders.IsWaiting != _cachedWaiting)
       {
         _cachedOrderNumber = _orders.OrderNumber;
+        _cachedWaiting = _orders.IsWaiting;
         _orderText = "ORDER #" + _cachedOrderNumber;
+        _titleText = _cachedWaiting ? _orderText : _orderText + "  -  " + BurgerNames.For(_orders.CurrentOrder);
       }
       if (_orders.Level != _cachedLevel)
       {

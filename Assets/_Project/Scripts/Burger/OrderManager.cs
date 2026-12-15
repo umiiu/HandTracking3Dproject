@@ -81,6 +81,8 @@ namespace HandTrackingProject.Burger
     public int LastIngredientPoints { get; private set; }
     public int LastTimeBonus { get; private set; }
     public int LastStreakBonus { get; private set; }
+    // Ly do giao sai (vd "missing tomato"). Rong neu don vua xong khong phai giao sai.
+    public string LastMistake { get; private set; } = "";
 
     public bool IsRunning { get; private set; }
     public bool IsGameOver { get; private set; }
@@ -156,6 +158,8 @@ namespace HandTrackingProject.Burger
       }
       else
       {
+        // Phai tinh TRUOC Finish, vi Finish xoa dia
+        LastMistake = BurgerNames.DescribeMistake(stack, _order);
         Finish(DeliveryResult.Wrong, -_wrongPenalty);
       }
     }
@@ -171,6 +175,7 @@ namespace HandTrackingProject.Burger
       IsNewBest = false;
       IsGameOver = false;
       IsRunning = true;
+      LastMistake = "";
       GameStarted?.Invoke();
       QueueNextOrder();
     }
@@ -237,6 +242,9 @@ namespace HandTrackingProject.Burger
       var timeFraction = TimeLeft / Mathf.Max(TimeLimit, 0.01f);
       if (result != DeliveryResult.Correct) LastStars = 0;
       else LastStars = timeFraction >= _threeStarTime ? 3 : timeFraction >= _twoStarTime ? 2 : 1;
+
+      // Het gio / giao dung thi khong co ly do "giao sai"
+      if (result != DeliveryResult.Wrong) LastMistake = "";
 
       var before = Score;
       Score = Mathf.Max(0, Score + points); // diem khong xuong duoi 0

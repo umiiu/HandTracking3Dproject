@@ -6,6 +6,9 @@ namespace HandTrackingProject.DebugTools
   // Hien cu chi, so do va su kien gan nhat de kiem tra va chinh nguong.
   public class GestureDebugView : MonoBehaviour
   {
+    [Tooltip("Bat de hien panel debug o goc tren trai. Mac dinh tat de khong de len HUD game.")]
+    [SerializeField] private bool _showPanel = false;
+
     private GestureDetector _detector;
     private string _lastEvent = "-";
 
@@ -52,6 +55,8 @@ namespace HandTrackingProject.DebugTools
 
     private void OnGUI()
     {
+      if (!_showPanel) return;
+
       GUI.color = new Color(0f, 0f, 0f, 0.65f);
       GUI.DrawTexture(new Rect(8, 8, 360, 80), Texture2D.whiteTexture);
       GUI.color = Color.white;

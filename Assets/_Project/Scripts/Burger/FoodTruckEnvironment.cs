@@ -95,6 +95,7 @@ namespace HandTrackingProject.Burger
       BuildTruckShell(wall);
       BuildWindowFrame();
       BuildAwning();
+      BuildSign();
       BuildCounterDetails(plateZ, plateSize);
       BuildInterior();
       BuildOutdoorProps();
@@ -215,6 +216,31 @@ namespace HandTrackingProject.Burger
         AddBox("Stripe", new Vector3(x, centerY, centerZ), new Vector3(stripe, 0.06f, depth),
           i % 2 == 0 ? red : cream, g, false, true, new Vector3(angle, 0f, 0f));
       }
+    }
+
+    // Bang hieu tren cua so, mat huong ve nguoi choi. Mep tren ~4.1 (khop _viewTopHeight cua camera)
+    private void BuildSign()
+    {
+      var g = Group("Sign");
+      const float z = WallZ - WallThickness * 0.5f - 0.08f;
+      const float y = 3.75f;
+      var red = Mat(BrandRed, 0.3f);
+      var yellow = Mat(BrandYellow, 0.3f);
+      var bun = Mat(new Color(0.95f, 0.7f, 0.32f), 0.3f);
+      var patty = Mat(new Color(0.33f, 0.16f, 0.08f), 0.3f);
+      var lettuce = Mat(new Color(0.3f, 0.75f, 0.2f), 0.3f);
+
+      AddBox("SignTrim", new Vector3(0f, y, z + 0.02f), new Vector3(6.3f, 0.76f, 0.1f), yellow, g, false, false);
+      AddBox("SignBoard", new Vector3(0f, y, z), new Vector3(6.1f, 0.62f, 0.1f), red, g, false, false);
+
+      // Icon burger nho
+      var icon = new Vector3(-2.55f, y, z - 0.08f);
+      AddBall("IconTopBun", icon + new Vector3(0f, 0.14f, 0f), new Vector3(0.5f, 0.24f, 0.2f), bun, g, false);
+      AddBox("IconPatty", icon, new Vector3(0.52f, 0.08f, 0.2f), patty, g, false, false);
+      AddBox("IconLettuce", icon + new Vector3(0f, -0.07f, 0f), new Vector3(0.56f, 0.05f, 0.21f), lettuce, g, false, false);
+      AddBox("IconBottomBun", icon + new Vector3(0f, -0.14f, 0f), new Vector3(0.5f, 0.1f, 0.2f), bun, g, false, false);
+
+      AddText("SignText", "BURGER TRUCK", new Vector3(0.35f, y, z - 0.09f), Vector3.zero, 0.052f, Cream, g);
     }
 
     // ------------------------------------------------------------------
