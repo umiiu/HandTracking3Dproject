@@ -792,6 +792,11 @@ MonoBehaviour:
     Prefab: {fileID: -1754049626813475293, guid: cc5a93fc90aab2d45a094cb87ea038d1, type: 3}
     Rotation: {x: 0, y: 0, z: 0}
     WidthScale: 1.18
+  _grillModel:
+    Prefab: {fileID: 211280466716591218, guid: a1621bfd51726fa428e0c13b3f75d1b3, type: 3}
+    Rotation: {x: 0, y: 0, z: 0}
+    WidthScale: 1
+  _grillTopHeight: 0.5
   _customerModels:
   - Prefab: {fileID: 211280466716591218, guid: 31b36a16131ccaa489b8f753995eb986, type: 3}
     Rotation: {x: 0, y: 0, z: 0}
@@ -905,6 +910,9 @@ MonoBehaviour:
   _wrongPenalty: 30
   _timeoutPenalty: 20
   _wrongRetriesPerOrder: 1
+  _levelUpBonusPoints: 50
+  _levelUpGivesLife: 1
+  _maxLives: 5
 --- !u!114 &1685177161
 MonoBehaviour:
   m_ObjectHideFlags: 0
