@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace HandTrackingProject.Burger
@@ -6,9 +7,11 @@ namespace HandTrackingProject.Burger
   public enum CookState { Raw, Cooked, Burnt }
 
   // Gan len nguyen lieu can NUONG (hien chi patty). Chi la du lieu + mau sac; GrillStation moi la noi goi Heat().
-  //  - Chua nuong: Raw (nhuom hong).  Du gio: Cooked (mau goc cua model).  Nuong qua: Burnt (den).
-  //  - Mau doi bang MaterialPropertyBlock (nhan len mau goc cua model) nen khong tao ban sao Material.
-  // IngredientSpawner tu them component nay cho patty (xem PATCHES.md).
+  //  - Chua nuong: Raw (hong). Du gio: Cooked (mau goc cua model). Nuong qua: Burnt (den).
+  //  - Mau doi bang MaterialPropertyBlock (khong tao ban sao Material). Tu dong tim ten property mau cua shader
+  //    (_BaseColor, baseColorFactor, _Color...) nen chay duoc voi ca model .glb (glTFast).
+  //  - Tint la phep NHAN len texture. Texture patty mau nau nen Raw Tint co gia tri > 1 de lam sang va ngả hong.
+  // IngredientSpawner tu them component nay cho patty.
   [RequireComponent(typeof(Ingredient))]
   public class Cookable : MonoBehaviour
   {
@@ -19,12 +22,21 @@ namespace HandTrackingProject.Burger
     [SerializeField] private float _secondsToCook = 6f;
     [Tooltip("Sau khi chin con bao lau thi chay (giay). Cang dai = cang de tha.")]
     [SerializeField] private float _perfectWindow = 5f;
-    [SerializeField] private Color _rawTint = new Color(1f, 0.55f, 0.5f);
+    [Tooltip("Mau thit SONG. Day la he so NHAN len texture (cho phep > 1). Chua thay hong thi tang R va B.")]
+    [SerializeField] private Color _rawTint = new Color(1.8f, 1.5f, 2.3f, 1f);
     [SerializeField] private Color _cookedTint = Color.white;
-    [SerializeField] private Color _burntTint = new Color(0.16f, 0.14f, 0.13f);
+    [SerializeField] private Color _burntTint = new Color(0.16f, 0.14f, 0.13f, 1f);
 
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly string[] ColorPropertyNames =
+      { "_BaseColor", "baseColorFactor", "_Color", "_MainColor", "_TintColor" };
+
+    private struct Target
+    {
+      public Renderer Renderer;
+      public int MaterialIndex;
+      public int[] PropertyIds;
+      public Color BaseColor;
+    }
 
     public CookState State { get; private set; }
     public float CookTime { get; private set; }
@@ -37,22 +49,52 @@ namespace HandTrackingProject.Burger
 
     private float Total => Mathf.Max(0.1f, _secondsToCook + _perfectWindow);
 
-    private Renderer[] _renderers;
-    private Color[] _baseColors;
+    private readonly List<Target> _targets = new List<Target>();
     private MaterialPropertyBlock _block;
 
     private void Awake()
     {
       _block = new MaterialPropertyBlock();
-      _renderers = GetComponentsInChildren<Renderer>();
-      _baseColors = new Color[_renderers.Length];
-      for (var i = 0; i < _renderers.Length; i++)
+
+      foreach (var r in GetComponentsInChildren<Renderer>())
       {
-        var material = _renderers[i].sharedMaterial;
-        if (material == null) _baseColors[i] = Color.white;
-        else if (material.HasProperty(BaseColorId)) _baseColors[i] = material.GetColor(BaseColorId);
-        else if (material.HasProperty(ColorId)) _baseColors[i] = material.GetColor(ColorId);
-        else _baseColors[i] = Color.white;
+        var materials = r.sharedMaterials;
+        for (var m = 0; m < materials.Length; m++)
+        {
+          var material = materials[m];
+          if (material == null) continue;
+
+          var ids = new List<int>();
+          var baseColor = Color.white;
+          var captured = false;
+          foreach (var propertyName in ColorPropertyNames)
+          {
+            var id = Shader.PropertyToID(propertyName);
+            if (!material.HasProperty(id)) continue;
+            ids.Add(id);
+            if (!captured)
+            {
+              baseColor = material.GetColor(id);
+              captured = true;
+            }
+          }
+
+          if (ids.Count == 0)
+          {
+            Debug.LogWarning("Cookable: shader '" + material.shader.name + "' (" + r.name +
+                             ") khong co property mau quen thuoc, mau song/chin se khong hien. " +
+                             "Hay bao ten property mau cua shader nay.");
+            continue;
+          }
+
+          _targets.Add(new Target
+          {
+            Renderer = r,
+            MaterialIndex = m,
+            PropertyIds = ids.ToArray(),
+            BaseColor = baseColor
+          });
+        }
       }
     }
 
@@ -94,15 +136,16 @@ namespace HandTrackingProject.Burger
         tint = Color.Lerp(_cookedTint, _burntTint, Mathf.InverseLerp(0.6f, 1f, window));
       }
 
-      for (var i = 0; i < _renderers.Length; i++)
+      for (var i = 0; i < _targets.Count; i++)
       {
-        if (_renderers[i] == null) continue;
-        var b = _baseColors[i];
+        var t = _targets[i];
+        if (t.Renderer == null) continue;
+
+        var b = t.BaseColor;
         var color = new Color(b.r * tint.r, b.g * tint.g, b.b * tint.b, b.a);
-        _renderers[i].GetPropertyBlock(_block);
-        _block.SetColor(BaseColorId, color);
-        _block.SetColor(ColorId, color);
-        _renderers[i].SetPropertyBlock(_block);
+        t.Renderer.GetPropertyBlock(_block, t.MaterialIndex);
+        for (var p = 0; p < t.PropertyIds.Length; p++) _block.SetColor(t.PropertyIds[p], color);
+        t.Renderer.SetPropertyBlock(_block, t.MaterialIndex);
       }
     }
   }

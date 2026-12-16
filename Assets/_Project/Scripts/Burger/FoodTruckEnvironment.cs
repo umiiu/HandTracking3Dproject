@@ -42,11 +42,16 @@ namespace HandTrackingProject.Burger
     private const float SlotSpacing = 3.2f;      // khoang cach giua 2 khach
 
     // Vi nuong (BurgerSceneBuilder dat GrillStation dung cho nay)
-    public const float GrillX = -4.65f;
+    public const float GrillX = -4.5f;
     public const float GrillZ = -0.4f;
+    // Che do vi nuong hop (khi CHUA gan model BBQ): than vi nam tren mat ban
     public const float GrillWidth = 1.7f;
     public const float GrillDepth = 1.1f;
     public const float GrillTopY = 0.3f;
+    // Che do model BBQ: mat ban bi cat mot "khe" de vi dung duoi san, mat vi nho len ngang tam tay.
+    // Khe chay tu mep ban phia nguoi choi toi GrillGapBackZ (phia sau la dai ban cho khay nguyen lieu, may tinh tien).
+    public const float GrillGapWidth = 1.7f;
+    public const float GrillGapBackZ = 0.9f;
 
     // ---- Bang mau ----
     private static readonly Color BrandOrange = new Color(0.96f, 0.52f, 0.14f);
@@ -76,6 +81,7 @@ namespace HandTrackingProject.Burger
     private Material _template;
     private Font _font;
     private Mesh _flagMesh;
+    private bool _grillIsModel;   // true: vi nuong la model BBQ do BurgerSceneBuilder dat, khong ve than vi hop
     private EnvironmentModels _models = new EnvironmentModels();
     private readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
     private readonly List<Material> _owned = new List<Material>();
@@ -83,10 +89,12 @@ namespace HandTrackingProject.Burger
     // Goi tu BurgerSceneBuilder.BuildKitchen(): Build(_material, _signFont, _wallSurface).
     // San + mat ban van do BurgerSceneBuilder tao (co va cham); o day chi la phan con lai cua food truck.
     // plateZ / plateSize: tuy chon, de tham "Preparation" khop voi cai dia (mac dinh khop gia tri mac dinh cua builder).
+    // grillIsModel: true khi vi nuong la model BBQ (builder tu dat model + khoet khe tren ban), khi do khong ve than vi hop.
     public void Build(Material template, Font signFont, SurfaceSlot wall, float plateZ = -0.6f, float plateSize = 1.9f,
-      EnvironmentModels models = null)
+      EnvironmentModels models = null, bool grillIsModel = false)
     {
       if (_root != null) return;
+      _grillIsModel = grillIsModel;
       if (template == null)
       {
         Debug.LogError("FoodTruckEnvironment: Material is not assigned (check BurgerSceneBuilder > Material).");
@@ -263,7 +271,10 @@ namespace HandTrackingProject.Burger
       AddCyl("PrepRing", new Vector3(0f, 0.004f, plateZ), plateSize + 1.0f, 0.008f, red, g, false);
       AddCyl("PrepMat", new Vector3(0f, 0.01f, plateZ), plateSize + 0.7f, 0.012f, mustard, g, false);
 
-      // Cooking Area: vi nuong. Than vi nuong CO va cham de patty tha xuong nam duoc tren mat vi.
+      // Cooking Area: neu vi nuong la model BBQ thi builder lo (khe tren ban + model), o day khong ve gi them.
+      if (_grillIsModel) return;
+
+      // Vi nuong hop (du phong khi chua gan model). Than vi nuong CO va cham de patty tha xuong nam duoc tren mat vi.
       // (GrillStation do BurgerSceneBuilder tao se nuong patty nam tren mat nay.)
       var body = Mat(Charcoal, 0.4f);
       var grate = Mat(new Color(0.3f, 0.31f, 0.34f), 0.5f);

@@ -91,6 +91,14 @@ namespace HandTrackingProject.Burger
     [SerializeField] private ModelSlot _tomatoModel = new ModelSlot();
     [SerializeField] private ModelSlot _topBunModel = new ModelSlot();
 
+    [Header("Vi nuong BBQ (keo grill.glb vao 'Prefab'; de trong = vi nuong hop cu)")]
+    [Tooltip("Model vi nuong BBQ tron. Co model thi mat ban duoc khoet mot khe ben trai cho vi dung duoi san. " +
+             "Bien Rotation Y = 180 neu banh xe quay ve phia nguoi choi. Kich thuoc do 'Grill Top Height' quyet dinh (khong dung Width Scale).")]
+    [SerializeField] private ModelSlot _grillModel = new ModelSlot();
+    [Tooltip("Do cao mat vi (mat luoi nuong) so voi mat ban. Model tu phong to cho chan cham san va mat vi dung do cao nay. " +
+             "Thap = patty de tha, vi nho hon. Cao = vi to hon nhung xa tam tay.")]
+    [Range(0.3f, 1f)] [SerializeField] private float _grillTopHeight = 0.5f;
+
     [Header("Model khach hang (de trong = khach ghep khoi)")]
     [Tooltip("Keo file model nhan vat (FBX/glb) vao. Them nhieu o de khach khac nhau.")]
     [SerializeField] private ModelSlot[] _customerModels = new ModelSlot[0];
@@ -319,15 +327,38 @@ namespace HandTrackingProject.Burger
       var floorDepth = FoodTruckEnvironment.WallZ + 11.6f;                  // tu z = -11.6 den tuong truoc
       // Mat ban phai phu het be ngang man hinh: trong xe khong nhin thay san hai ben
       var counterWidth = Mathf.Max(_counterWidth, FoodTruckEnvironment.InteriorWidth);
-      var counterDepth = FoodTruckEnvironment.WallZ - 0.1f - CounterBackZ;  // ban dung sat mat trong cua tuong
       Box("Floor", new Vector3(0f, FloorY - 0.05f, FoodTruckEnvironment.WallZ - floorDepth * 0.5f), new Vector3(60f, 0.1f, floorDepth), new Color(0.75f, 0.55f, 0.4f), true,
         PrimitiveType.Cube, _floorSurface.CreateMaterial(_material, 60f, floorDepth));
-      Box("Counter", new Vector3(0f, -0.4f, CounterBackZ + counterDepth * 0.5f), new Vector3(counterWidth, 0.8f, counterDepth), new Color(0.66f, 0.68f, 0.72f), true,
-        PrimitiveType.Cube, _counterSurface.CreateMaterial(_material, counterWidth, counterDepth));
+      var halfWidth = counterWidth * 0.5f;
+      var counterFrontZ = FoodTruckEnvironment.WallZ - 0.1f;               // ban dung sat mat trong cua tuong
+      if (Has(_grillModel))
+      {
+        // Co model vi nuong BBQ: khoet mot khe (tu mep ban phia nguoi choi toi GrillGapBackZ) de vi dung duoi san.
+        // Dai ban phia sau khe van lien nhau cho khay nguyen lieu va may tinh tien.
+        var gapLeft = FoodTruckEnvironment.GrillX - FoodTruckEnvironment.GrillGapWidth * 0.5f;
+        var gapRight = FoodTruckEnvironment.GrillX + FoodTruckEnvironment.GrillGapWidth * 0.5f;
+        CounterPiece("CounterBack", -halfWidth, halfWidth, FoodTruckEnvironment.GrillGapBackZ, counterFrontZ);
+        CounterPiece("CounterFrontLeft", -halfWidth, gapLeft, CounterBackZ, FoodTruckEnvironment.GrillGapBackZ);
+        CounterPiece("CounterFrontRight", gapRight, halfWidth, CounterBackZ, FoodTruckEnvironment.GrillGapBackZ);
+      }
+      else
+      {
+        CounterPiece("Counter", -halfWidth, halfWidth, CounterBackZ, counterFrontZ);
+      }
 
       var environment = new GameObject("FoodTruckEnvironment");
       TruckEnvironment = environment.AddComponent<FoodTruckEnvironment>();
-      TruckEnvironment.Build(_material, _signFont, _wallSurface, _plateZ, _plateSize, _environmentModels);
+      TruckEnvironment.Build(_material, _signFont, _wallSurface, _plateZ, _plateSize, _environmentModels, Has(_grillModel));
+    }
+
+    // Mot manh mat ban (hop co va cham, mat tren y = 0) tu x0..x1, z0..z1, texture tinh theo kich thuoc manh
+    private void CounterPiece(string pieceName, float x0, float x1, float z0, float z1)
+    {
+      var width = x1 - x0;
+      var depth = z1 - z0;
+      Box(pieceName, new Vector3((x0 + x1) * 0.5f, -0.4f, (z0 + z1) * 0.5f), new Vector3(width, 0.8f, depth),
+        new Color(0.66f, 0.68f, 0.72f), true, PrimitiveType.Cube,
+        _counterSurface.CreateMaterial(_material, width, depth));
     }
 
     private static bool Has(ModelSlot slot) => slot != null && slot.HasModel;
@@ -491,14 +522,114 @@ namespace HandTrackingProject.Burger
       if (hud != null) hud.SetBell(button, processor.ViewCamera);
     }
 
-    // Bep nuong: vung "nuong" nam tren mat vi nuong ma FoodTruckEnvironment da dung (co va cham)
+    // Bep nuong: vung "nuong" (GrillStation) dat tren mat vi.
+    //  - Co model BBQ: model dung trong khe tren ban, mat vi nho len _grillTopHeight, 1 o dat thit.
+    //  - Chua co model: vi hop cu do FoodTruckEnvironment dung, 2 o dat thit.
     private void CreateGrill(LandmarkProcessor processor)
     {
       var go = new GameObject("GrillStation");
-      go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FoodTruckEnvironment.GrillTopY,
-        FoodTruckEnvironment.GrillZ);
-      go.AddComponent<GrillStation>().Configure(processor.ViewCamera,
-        new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth), _signFont);
+
+      if (!Has(_grillModel))
+      {
+        go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FoodTruckEnvironment.GrillTopY,
+          FoodTruckEnvironment.GrillZ);
+        go.AddComponent<GrillStation>().Configure(processor.ViewCamera,
+          new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth), _signFont);
+        return;
+      }
+
+      float grateY;
+      float bowlDiameter;
+      if (!BuildGrillModel(out grateY, out bowlDiameter))
+      {
+        // Model loi (khong co mesh): thay bang tru dac cho van choi duoc
+        Debug.LogError("BurgerSceneBuilder: Grill Model has no visible mesh, using a plain cylinder instead.");
+        grateY = _grillTopHeight;
+        bowlDiameter = 1.1f;
+        var height = grateY - FloorY;
+        Box("GrillFallback", new Vector3(FoodTruckEnvironment.GrillX, FloorY + height * 0.5f, FoodTruckEnvironment.GrillZ),
+          new Vector3(bowlDiameter, height * 0.5f, bowlDiameter), new Color(0.85f, 0.2f, 0.17f), true, PrimitiveType.Cylinder);
+      }
+
+      go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, grateY, FoodTruckEnvironment.GrillZ);
+
+      // Vung hut to hon mat vi mot chut (tha lech van "dinh"); vong tron nho hon mat luoi de nam gon tren luoi
+      var station = go.AddComponent<GrillStation>();
+      station.Configure(processor.ViewCamera, new Vector2(bowlDiameter * 1.15f, bowlDiameter * 1.15f), _signFont,
+        1, bowlDiameter * 0.78f);
+
+      // Nguyen lieu roi xuong khe canh vi nuong thi bi huy, khay tu sinh cai moi
+      var halfGapWidth = FoodTruckEnvironment.GrillGapWidth * 0.5f - 0.02f;
+      var zMin = CounterBackZ - 0.5f;
+      var zMax = FoodTruckEnvironment.GrillGapBackZ;
+      station.SetCatchZone(
+        new Vector3(FoodTruckEnvironment.GrillX, (FloorY - 0.05f - 0.05f) * 0.5f, (zMin + zMax) * 0.5f),
+        new Vector3(halfGapWidth, (-0.05f - (FloorY - 0.05f)) * 0.5f, (zMax - zMin) * 0.5f));
+    }
+
+    // Dat model vi nuong BBQ vao khe tren ban. Model duoc phong to sao cho chan cham san (FloorY) va mat vi / vanh
+    // nam o _grillTopHeight. Tra ve do cao mat luoi nuong va duong kinh than vi (de GrillStation can o dat thit).
+    private bool BuildGrillModel(out float grateY, out float bowlDiameter)
+    {
+      grateY = _grillTopHeight;
+      bowlDiameter = 1.1f;
+
+      var root = new GameObject("Grill");
+      root.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FloorY, FoodTruckEnvironment.GrillZ);
+
+      var model = Instantiate(_grillModel.Prefab, root.transform, false).transform;
+      model.localPosition = Vector3.zero;
+      model.localRotation = Quaternion.Euler(_grillModel.Rotation) * _grillModel.Prefab.transform.localRotation;
+      foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
+
+      Bounds bounds;
+      if (!TryModelBounds(model, out bounds) || bounds.size.y < 1e-5f)
+      {
+        Destroy(root);
+        return false;
+      }
+
+      // Phong to: tu chan toi vanh = tu san (FloorY) toi _grillTopHeight
+      model.localScale *= (_grillTopHeight - FloorY) / bounds.size.y;
+      TryModelBounds(model, out bounds);
+
+      // Can tam vao giua khe, de chan cham san
+      model.position += new Vector3(root.transform.position.x - bounds.center.x, FloorY - bounds.min.y,
+        root.transform.position.z - bounds.center.z);
+      TryModelBounds(model, out bounds);
+
+      // Duong kinh than vi = canh ngan cua hop bao (tay cam nho ra mot huong nen canh kia dai hon)
+      bowlDiameter = Mathf.Min(bounds.size.x, bounds.size.z);
+      // Mat luoi nam sat vanh, thap hon dinh model (tay cam) mot chut
+      grateY = bounds.max.y - 0.005f;
+
+      // Mat vi dac (hinh tru det, an): vat roi lech van nam duoc tren vi thay vi xuyen qua
+      var disc = new GameObject("GrillTopCollider");
+      disc.transform.SetParent(root.transform, false);
+      disc.transform.position = new Vector3(FoodTruckEnvironment.GrillX, grateY - 0.05f, FoodTruckEnvironment.GrillZ);
+      disc.transform.localScale = new Vector3(bowlDiameter, 0.05f, bowlDiameter);
+      var primitive = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+      var cylinderMesh = primitive.GetComponent<MeshFilter>().sharedMesh;
+      Destroy(primitive);
+      var meshCollider = disc.AddComponent<MeshCollider>();
+      meshCollider.sharedMesh = cylinderMesh;
+      meshCollider.convex = true;
+
+      // Tham chiu nhiet duoi vi cho dep (khong va cham)
+      Box("GrillMat", new Vector3(FoodTruckEnvironment.GrillX, FloorY + 0.01f, FoodTruckEnvironment.GrillZ),
+        new Vector3(FoodTruckEnvironment.GrillGapWidth - 0.1f, 0.02f, bowlDiameter + 0.5f),
+        new Color(0.2f, 0.2f, 0.22f), false);
+      return true;
+    }
+
+    private static bool TryModelBounds(Transform model, out Bounds bounds)
+    {
+      var renderers = model.GetComponentsInChildren<Renderer>();
+      bounds = new Bounds();
+      if (renderers.Length == 0) return false;
+      bounds = renderers[0].bounds;
+      for (var i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+      return true;
     }
 
     private Renderer Part(PrimitiveType type, Transform parent, Vector3 localPosition, Vector3 localScale, Color color)
