@@ -155,8 +155,13 @@ namespace HandTrackingProject.Burger
 
     private void OnGUI()
     {
+      // Man hinh Start: GameFlowUI ve tam phu toi o depth -1000, nen day ve phia tren (-1001)
+      // de nguoi choi van thay camera co thay tay chua.
+      var title = _orders != null && _orders.IsTitle;
+      GUI.depth = title ? -1001 : 0;
+
       if (Event.current.type != EventType.Repaint) return;
-      if (_orders != null && !_orders.IsRunning) return; // game over: de GameHUD ve
+      if (_orders != null && !_orders.IsRunning && !title) return; // game over: de GameHUD ve
 
       EnsureStyles();
       var scale = Mathf.Clamp(Screen.height / 720f, 0.75f, 3f);

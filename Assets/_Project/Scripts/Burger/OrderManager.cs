@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HandTrackingProject.Processing;
 using UnityEngine;
 
 namespace HandTrackingProject.Burger
@@ -17,6 +18,13 @@ namespace HandTrackingProject.Burger
     [Header("Man hinh")]
     [Tooltip("Bat: vao game se hien man hinh tieu de, nguoi choi bam START (hoac giu tay tren chuong) moi bat dau.")]
     [SerializeField] private bool _showTitleScreen = true;
+
+    [Header("Mat tay")]
+    [Tooltip("Bat: mat tay qua lau thi dong ho don hang DUNG LAI, thay tay lai thi chay tiep (khong bi mat mang oan). " +
+             "Tat neu muon thu bang chuot/ban phim khi khong co camera.")]
+    [SerializeField] private bool _freezeTimerWhenNoHand = true;
+    [Tooltip("Mat tay bao lau (giay) thi dung dong ho.")]
+    [SerializeField] private float _noHandFreezeDelay = 1.5f;
 
     [Header("Mang song")]
     [Tooltip("So lan duoc sai / het gio truoc khi thua.")]
@@ -102,6 +110,12 @@ namespace HandTrackingProject.Burger
     // true = tam dung (Time.timeScale = 0)
     public bool IsPaused { get; private set; }
 
+    // true = dang co don nhung dong ho DUNG vi camera khong thay tay (HUD hien nhac "show your hand")
+    public bool IsTimerFrozenNoHand { get; private set; }
+
+    private LandmarkProcessor _processor;
+    private float _noHandTime;
+
     // CustomerQueueManager goi: tu nay don chi bat dau khi goi BeginNextOrder
     public void UseCustomers() => _useCustomers = true;
 
@@ -166,11 +180,28 @@ namespace HandTrackingProject.Burger
         else StartGame();
       }
 
+      UpdateNoHandState();
+
       if (!IsRunning || IsWaiting || IsPaused) return;
+      if (IsTimerFrozenNoHand) return; // mat tay: dung dong ho, thay tay lai thi chay tiep
 
       TimeLeft -= Time.deltaTime;
       if (CurrentOrderData != null) CurrentOrderData.WaitTime = Mathf.Max(0f, TimeLimit - TimeLeft);
       if (TimeLeft <= 0f) Finish(DeliveryResult.TimedOut, -_timeoutPenalty);
+    }
+
+    // Dem thoi gian khong thay tay nao. Khong co LandmarkProcessor (hoac dang tat) thi coi nhu luc nao cung co tay,
+    // de khong bao gio dung dong ho oan.
+    private void UpdateNoHandState()
+    {
+      if (_processor == null) _processor = GetComponent<LandmarkProcessor>();
+
+      var anyHand = _processor == null || !_processor.isActiveAndEnabled
+                    || _processor.GetHand(0).IsTracked || _processor.GetHand(1).IsTracked;
+      _noHandTime = anyHand ? 0f : _noHandTime + Time.unscaledDeltaTime;
+
+      IsTimerFrozenNoHand = _freezeTimerWhenNoHand && IsRunning && !IsWaiting && !IsPaused
+                            && _noHandTime >= _noHandFreezeDelay;
     }
 
     private void OnDestroy()
@@ -372,6 +403,17 @@ namespace HandTrackingProject.Burger
     {
       var cookable = item.GetComponent<Cookable>();
       return cookable == null || cookable.State == CookState.Cooked;
+    }
+
+    // Trang thai nuong cua lop thu index tren dia (0 = day). Lop khong can nuong (hoac index ngoai pham vi)
+    // tra ve Cooked. GameHUD dung de to vien cam "Grill it!" cho lop dung loai nhung chua chin.
+    public CookState GetLayerCookState(int index)
+    {
+      if (_plate == null) return CookState.Cooked;
+      var stack = _plate.Stack;
+      if (index < 0 || index >= stack.Count) return CookState.Cooked;
+      var cookable = stack[index].GetComponent<Cookable>();
+      return cookable == null ? CookState.Cooked : cookable.State;
     }
 
     private static string NotCookedReason(IReadOnlyList<Ingredient> stack)

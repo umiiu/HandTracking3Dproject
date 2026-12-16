@@ -30,7 +30,19 @@ namespace HandTrackingProject.Burger
       new Color(0.95f, 0.70f, 0.32f),
     };
 
+    // Ten lop kem huong dan khi dung loai nhung chua chin / da chay (tao san, tranh sinh rac moi frame)
+    private static readonly string[] GrillNames = WithSuffix(" - Grill it!");
+    private static readonly string[] BurntNames = WithSuffix(" - Burnt!");
+
+    private static string[] WithSuffix(string suffix)
+    {
+      var result = new string[Names.Length];
+      for (var i = 0; i < result.Length; i++) result[i] = Names[i] + suffix;
+      return result;
+    }
+
     private static readonly Color Ink = new Color(0.09f, 0.11f, 0.15f, 0.92f);
+    private static readonly Color Orange = new Color(1f, 0.55f, 0.15f);
     private static readonly Color Accent = new Color(1f, 0.72f, 0.2f);
     private static readonly Color Paper = new Color(0.98f, 0.95f, 0.86f);
     private static readonly Color PaperInk = new Color(0.22f, 0.16f, 0.1f);
@@ -241,6 +253,7 @@ namespace HandTrackingProject.Burger
       Color color;
       if (_orders.IsGameOver) { main = "Game over"; color = Bad; }
       else if (Time.unscaledTime <= _messageUntil) { main = _message; color = _messageColor; }
+      else if (_orders.IsTimerFrozenNoHand) { main = "Clock paused - show your hand"; color = Accent; }
       else if (_orders.IsWaiting) { main = "Waiting for a customer..."; color = Color.white; }
       else { main = "Build the burger on the ticket"; color = Color.white; }
       Label(new Rect(rect.x, rect.y + 22f, rect.width, 34f), main, _headline, color);
@@ -298,8 +311,11 @@ namespace HandTrackingProject.Burger
       Fill(bar, new Color(0f, 0f, 0f, 0.13f), 6);
       if (fraction > 0f)
       {
-        Fill(new Rect(bar.x, bar.y, Mathf.Max(12f, bar.width * fraction), bar.height),
-          Color.Lerp(new Color(0.9f, 0.25f, 0.2f), new Color(0.35f, 0.8f, 0.25f), fraction), 6);
+        // Dong ho dang dung vi mat tay: thanh chuyen xam
+        var barColor = _orders.IsTimerFrozenNoHand
+          ? new Color(0.6f, 0.6f, 0.62f)
+          : Color.Lerp(new Color(0.9f, 0.25f, 0.2f), new Color(0.35f, 0.8f, 0.25f), fraction);
+        Fill(new Rect(bar.x, bar.y, Mathf.Max(12f, bar.width * fraction), bar.height), barColor, 6);
       }
 
       // Cac lop: banh tren nam tren cung, giong burger that
@@ -309,11 +325,21 @@ namespace HandTrackingProject.Burger
         var type = (int)order[i];
         var row = new Rect(x + 14f, rowY, TicketWidth - 28f, RowHeight);
 
-        if (i < _orders.MatchedCount) Fill(Grow(row, 2.5f), Good, 11);
+        // Dung loai nhung patty chua chin / da chay: vien cam (song) hoac do (chay) thay vi xanh,
+        // de nguoi choi biet chua giao duoc
+        var cook = i < _orders.MatchedCount ? _orders.GetLayerCookState(i) : CookState.Cooked;
+        var name = Names[type];
+
+        if (i < _orders.MatchedCount)
+        {
+          if (cook == CookState.Raw) { Fill(Grow(row, 2.5f), Orange, 11); name = GrillNames[type]; }
+          else if (cook == CookState.Burnt) { Fill(Grow(row, 2.5f), Bad, 11); name = BurntNames[type]; }
+          else Fill(Grow(row, 2.5f), Good, 11);
+        }
         else if (i == _orders.WrongIndex) Fill(Grow(row, 2.5f), Bad, 11);
 
         Fill(row, Colors[type], 9);
-        Label(row, Names[type], _row, Colors[type].grayscale > 0.5f ? Color.black : Color.white, false);
+        Label(row, name, _row, Colors[type].grayscale > 0.5f ? Color.black : Color.white, false);
         rowY += RowHeight + RowGap;
       }
 

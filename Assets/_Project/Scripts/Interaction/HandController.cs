@@ -13,11 +13,20 @@ namespace HandTrackingProject.Interaction
     [SerializeField] private float _pickRadius = 0.3f;
     [SerializeField] private float _maxPickDistance = 60f;
 
+    [Header("Chong roi do khi camera chap chon")]
+    [Tooltip("Mat tay (camera nhan dien hut mot nhip) ngan hon muc nay (giay) thi VAN GIU vat, khong tha.")]
+    [SerializeField] private float _lostGrace = 0.25f;
+    [Tooltip("Sau khi tay xuat hien lai, trong khoang nay (giay) chua tha vat du cu chi chua kip nhan ra lai " +
+             "(GestureDetector can giu cu chi ~0.08s moi chap nhan).")]
+    [SerializeField] private float _recoverGrace = 0.2f;
+
     private class Hand
     {
       public HandInteractable Hover;
       public HandInteractable Held;
       public bool WasClosed;
+      public float LostTime;       // da mat tay bao lau (giay)
+      public float RecoverUntil;   // den thoi diem nay (Time.time) chua tha, vi tay vua xuat hien lai
     }
 
     private readonly Hand[] _hands = { new Hand(), new Hand() };
@@ -63,11 +72,28 @@ namespace HandTrackingProject.Interaction
         carryPoint = _field.Project(camera, anchor, _field.CarryHeight);
       }
 
+      var lost = !tracked.IsTracked;
+      if (lost)
+      {
+        hand.LostTime += Time.deltaTime;
+      }
+      else
+      {
+        // Tay vua xuat hien lai sau khi mat luc dang cam: cho cu chi kip nhan ra lai roi hay tha
+        if (hand.LostTime > 0f && hand.Held != null) hand.RecoverUntil = Time.time + _recoverGrace;
+        hand.LostTime = 0f;
+      }
+
       if (hand.Held != null)
       {
-        if (closed)
+        // Giu vat khi: dang chum/nam, HOAC vua mat tay chua qua _lostGrace, HOAC tay vua xuat hien lai
+        var keep = closed
+                   || (lost && hand.LostTime < _lostGrace)
+                   || (!lost && Time.time < hand.RecoverUntil);
+        if (keep)
         {
-          hand.Held.MoveHold(carryPoint);
+          // Dang mat tay thi khong co diem moi: vat giu nguyen muc tieu cu (nam yen tai cho)
+          if (!lost) hand.Held.MoveHold(carryPoint);
         }
         else
         {

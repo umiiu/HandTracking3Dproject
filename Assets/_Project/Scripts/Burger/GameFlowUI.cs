@@ -18,6 +18,8 @@ namespace HandTrackingProject.Burger
     private const string VolumeKey = "HandBurger.Volume";
 
     private OrderManager _orders;
+    private TouchButton _bell;
+    private float _nextBellSearch;
     private GUIStyle _title, _sub, _body, _btn, _small;
     private Texture2D _white;
     private float _volume = 1f;
@@ -32,6 +34,13 @@ namespace HandTrackingProject.Burger
     private void Update()
     {
       if (_orders == null) _orders = FindFirstObjectByType<OrderManager>();
+
+      // Chuong do BurgerSceneBuilder tao luc Start. Tim nua giay mot lan cho den khi thay (khong quet scene moi frame).
+      if (_bell == null && Time.unscaledTime >= _nextBellSearch)
+      {
+        _nextBellSearch = Time.unscaledTime + 0.5f;
+        _bell = FindFirstObjectByType<TouchButton>();
+      }
     }
 
     private void OnGUI()
@@ -107,7 +116,11 @@ namespace HandTrackingProject.Burger
 
       var btn = new Rect(card.x + (w - 260f) / 2f, card.yMax - 82f, 260f, 58f);
       Rounded(btn, new Color(0.18f, 0.7f, 0.3f, 1f));
-      Label(btn, "START", _btn, Color.white);
+
+      // Dang giu tay tren chuong: nut START day dan mau vang (giong nhan duoi chuong luc dang choi)
+      var hold = _bell != null ? _bell.HoldProgress : 0f;
+      if (hold > 0f) Rounded(new Rect(btn.x, btn.y, Mathf.Max(28f, btn.width * hold), btn.height), new Color(1f, 0.72f, 0.2f));
+      Label(btn, hold > 0f ? "HOLD..." : "START", _btn, hold > 0.5f ? Color.black : Color.white);
       if (GUI.Button(btn, GUIContent.none, GUIStyle.none)) _orders.StartFromTitle();
 
       Label(new Rect(card.x, card.yMax - 22f, w, 20f), "Click / tap START, press Space, or hold your hand over the bell", _small,
