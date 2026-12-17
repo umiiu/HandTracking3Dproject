@@ -509,6 +509,7 @@ GameObject:
   - component: {fileID: 1685177163}
   - component: {fileID: 1685177164}
   - component: {fileID: 1685177165}
+  - component: {fileID: 1685177166}
   m_Layer: 0
   m_Name: HandTracking
   m_TagString: Untagged
@@ -1052,12 +1053,32 @@ MonoBehaviour:
   _counterBrightness: 0.82
   _vignette: 0.32
   _contactShadows: 1
-  _shadowStrength: 0.5
+  _shadowStrength: 0.75
   _shadowSize: 1.35
   _staggerCustomers: 1
   _frontX: -2.85
   _backX: 3.15
   _backOffset: 1.4
+--- !u!114 &1685177166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685177146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5950a95f9f0e5a4a9261b2b5f21ec7c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _daySeconds: 20
+  _openHour: 8
+  _closeHour: 21
+  _screenTint: 1
+  _tintStrength: 1
+  _truckLamp: 20.3
+  _counterNightMetallic: 0.25
+  _logHours: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

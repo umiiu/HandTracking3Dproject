@@ -7,7 +7,8 @@ namespace HandTrackingProject.Burger
   // Sinh khach, xep hang, va noi khach voi OrderManager:
   //   khach dau hang toi noi -> bat dau don -> thanh kien nhan = thoi gian don -> giao/het gio -> phan ung -> roi di.
   // BurgerSceneBuilder tu them component nay, khong can gan bang tay.
-  // MOI: khi nguoi choi ve man hinh tieu de thi don sach khach (nhu luc choi lai).
+  // Khi nguoi choi ve man hinh tieu de thi don sach khach (nhu luc choi lai).
+  // MOI: het gio mo cua -> khong sinh khach moi, khach xep hang bo ve ("Closed!").
   public class CustomerQueueManager : MonoBehaviour
   {
     [Header("Hang cho (x). Phan tu dau tien = khach dang goi mon (ben trai)")]
@@ -45,6 +46,8 @@ namespace HandTrackingProject.Burger
       _orders.OrderFinished += OnOrderFinished;
       _orders.GameStarted += OnGameStarted;
       _orders.ReturnedToTitle += OnGameStarted; // ve man hinh tieu de: don khach cu
+      _orders.ClosingStarted += OnClosingStarted;
+      _orders.GameEnded += OnGameEnded;
     }
 
     private void OnDestroy()
@@ -53,6 +56,8 @@ namespace HandTrackingProject.Burger
       _orders.OrderFinished -= OnOrderFinished;
       _orders.GameStarted -= OnGameStarted;
       _orders.ReturnedToTitle -= OnGameStarted;
+      _orders.ClosingStarted -= OnClosingStarted;
+      _orders.GameEnded -= OnGameEnded;
     }
 
     private void Update()
@@ -73,7 +78,8 @@ namespace HandTrackingProject.Burger
 
       TickQueuePatience();
 
-      if (_reacting == null && _queue.Count < _slotX.Length && Time.time >= _nextSpawnAt) Spawn();
+      // Het gio mo cua thi khong nhan khach moi
+      if (_reacting == null && !_orders.IsClosing && _queue.Count < _slotX.Length && Time.time >= _nextSpawnAt) Spawn();
 
       // Khi nguoi truoc con dung o quay thi hang chua nhuc nhich
       if (_reacting != null) return;
@@ -84,7 +90,7 @@ namespace HandTrackingProject.Burger
       var front = _queue[0];
       if (_orders.IsWaiting)
       {
-        if (!front.HasArrived || _orders.IsReviewing) return; // dang xem ket qua: khach dung cho
+        if (!front.HasArrived || _orders.IsReviewing || _orders.IsClosing) return; // dang xem ket qua / dong quan: khong ra don moi
         _orders.BeginNextOrder();
         front.ShowOrder(_orders.CurrentOrder);
       }
@@ -151,6 +157,32 @@ namespace HandTrackingProject.Burger
       else
       {
         front.React(CustomerMood.Unhappy, result == DeliveryResult.Wrong ? "Wrong!" : "Too slow!", null);
+      }
+    }
+
+    // Het gio mo cua: khach dang goi mon (dau hang) o lai cho xong don; tat ca khach phia sau bo ve.
+    // Neu luc nay khong co don nao dang lam thi moi khach trong hang deu ve (ngay se ket thuc ngay).
+    private void OnClosingStarted()
+    {
+      SendQueueHome(_orders.IsWaiting ? 0 : 1);
+    }
+
+    // Het ngay: khach con lai trong hang ra ve
+    private void OnGameEnded()
+    {
+      if (_orders.DayFinished) SendQueueHome(0);
+    }
+
+    private void SendQueueHome(int fromIndex)
+    {
+      for (var i = _queue.Count - 1; i >= fromIndex; i--)
+      {
+        var customer = _queue[i];
+        _queue.RemoveAt(i);
+        _queueWait.Remove(customer);
+        customer.GiveUp("Closed!");
+        customer.WalkTo(_exitX);
+        _leaving.Add(customer);
       }
     }
 

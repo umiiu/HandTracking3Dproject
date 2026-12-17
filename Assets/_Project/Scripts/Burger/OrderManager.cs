@@ -12,6 +12,7 @@ namespace HandTrackingProject.Burger
   // Dat tren cung GameObject voi BurgerSceneBuilder (cai dia duoc tao luc bam Play).
   // MOI: man hinh tieu de (Title), tam dung (Pause), ve lai Title.
   // MOI: len level (thuong diem + mang), patty phai nuong chin moi tinh la dung.
+  // MOI: het gio mo cua -> "dong quan": khong nhan khach moi, xong don cuoi thi ket thuc ngay.
   public class OrderManager : MonoBehaviour
   {
     private const string BestScoreKey = "HandBurger.BestScore";
@@ -90,6 +91,8 @@ namespace HandTrackingProject.Burger
     public event Action<string, int> WrongAttempt;
     public event Action<OrderData> OrderStateChanged;
     public event Action<int> LevelUp;
+    // Het gio mo cua: bat dau "dong quan" (khong nhan khach moi)
+    public event Action ClosingStarted;
 
     private bool _useCustomers;
 
@@ -99,6 +102,8 @@ namespace HandTrackingProject.Burger
 
     // true = ngay lam viec da ket thuc do het gio mo cua
     public bool DayFinished { get; private set; }
+    // true = da het gio mo cua, dang cho xong don cuoi cung
+    public bool IsClosing { get; private set; }
 
     public void ContinueToNextOrder()
     {
@@ -119,7 +124,7 @@ namespace HandTrackingProject.Burger
 
     public void BeginNextOrder()
     {
-      if (!IsRunning || !IsWaiting || IsReviewing) return;
+      if (!IsRunning || !IsWaiting || IsReviewing || IsClosing) return;
       StartNewOrder();
     }
 
@@ -256,19 +261,25 @@ namespace HandTrackingProject.Burger
       StartGame();
     }
 
-    // Dong cua khi het gio mo cua.
-    // Chi ket thuc khi game van dang chay va khong con don hang dang xu ly.
-    public void CloseShop()
+    // Het gio mo cua (DayNightCycle goi): khong nhan khach moi. Don dang lam duoc lam cho xong,
+    // sau do (bam NEXT ORDER hoac tu qua) ngay ket thuc. Khong co don nao dang lam thi ket thuc luon.
+    public void BeginClosing()
     {
-      if (!IsRunning || IsPaused || IsReviewing) return;
+      if (!IsRunning || IsClosing) return;
+      IsClosing = true;
+      ClosingStarted?.Invoke();
 
+      if (IsWaiting && !IsReviewing) FinishDay();
+    }
+
+    private void FinishDay()
+    {
       DayFinished = true;
       IsWaiting = false;
       IsReviewing = false;
       _order.Clear();
       TimeLeft = 0f;
       RefreshProgress();
-
       EndGame();
     }
 
@@ -302,6 +313,7 @@ namespace HandTrackingProject.Burger
     private void EnterTitle()
     {
       DayFinished = false;
+      IsClosing = false;
       IsTitle = true;
       IsReviewing = false;
       IsRunning = false;
@@ -313,6 +325,7 @@ namespace HandTrackingProject.Burger
     private void StartGame()
     {
       DayFinished = false;
+      IsClosing = false;
       IsTitle = false;
       IsReviewing = false;
       SetPaused(false);
@@ -333,6 +346,13 @@ namespace HandTrackingProject.Burger
 
     private void QueueNextOrder()
     {
+      // Het gio mo cua: khong ra don moi nua, ket thuc ngay
+      if (IsClosing)
+      {
+        FinishDay();
+        return;
+      }
+
       if (!_useCustomers)
       {
         StartNewOrder();
