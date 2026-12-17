@@ -65,6 +65,11 @@ namespace HandTrackingProject.Burger
     [SerializeField] private Vector2 _bellPosition = new Vector2(2.4f, -0.2f);
     [SerializeField] private float _bellWidth = 0.8f;
 
+    [Header("Thung rac (tha do vao la bien mat)")]
+    [Tooltip("Vi tri thung rac tren ban (X ngang, Y = xa gan theo truc z). Mac dinh nam giua dia va chuong.")]
+    [SerializeField] private Vector2 _trashPosition = new Vector2(2f, -0.75f);
+    [SerializeField] private float _trashWidth = 0.85f;
+
     [Header("Texture be mat (de trong = mau tron). Keo file _Color va _NormalGL vao.")]
     [Tooltip("Tuong truck (Tiles011). De TRONG de giu mau son cam thuong hieu.")]
     [SerializeField] private SurfaceSlot _wallSurface = new SurfaceSlot
@@ -177,6 +182,11 @@ namespace HandTrackingProject.Burger
       CreateBell(processor, field);
       CreateGrill(processor);
       CreateCustomers();
+      CreateTrash();
+
+      // Vong bao cho tha + o camera nho o goc
+      if (GetComponent<DropIndicator>() == null) gameObject.AddComponent<DropIndicator>();
+      if (GetComponent<CameraPreviewHUD>() == null) gameObject.AddComponent<CameraPreviewHUD>();
 
       // Banner loi camera (RETRY / OPEN SETTINGS) va nhac nen: tu them neu scene chua gan tay
       if (GetComponent<CameraStatusBanner>() == null)
@@ -186,6 +196,25 @@ namespace HandTrackingProject.Burger
       // Level + phan thuong (coins, banner len level, tong ket cuoi van)
       if (GetComponent<RewardSystem>() == null)
         gameObject.AddComponent<RewardSystem>().SetFont(_signFont);
+    }
+
+    // Thung rac: chi co hinh, KHONG co va cham (TrashBin tu kiem tra vat nao roi vao)
+    private void CreateTrash()
+    {
+      var root = new GameObject("TrashBin");
+      root.transform.position = new Vector3(_trashPosition.x, 0f, _trashPosition.y);
+
+      var w = _trashWidth;
+      const float height = 0.5f;
+      // Hinh tru cua Unity cao 2 don vi, nen scale Y = nua chieu cao
+      Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, height * 0.5f, 0f),
+        new Vector3(w, height * 0.5f, w), new Color(0.33f, 0.58f, 0.36f)).name = "Body";
+      Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, height + 0.015f, 0f),
+        new Vector3(w * 1.08f, 0.03f, w * 1.08f), new Color(0.22f, 0.4f, 0.25f)).name = "Rim";
+      Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, height + 0.05f, 0f),
+        new Vector3(w * 0.88f, 0.01f, w * 0.88f), new Color(0.07f, 0.08f, 0.07f)).name = "Hole";
+
+      root.AddComponent<TrashBin>().Configure(GetComponent<OrderManager>(), w * 0.6f, height);
     }
 
     // Khach hang: can OrderManager de biet khi nao bat dau / ket thuc don

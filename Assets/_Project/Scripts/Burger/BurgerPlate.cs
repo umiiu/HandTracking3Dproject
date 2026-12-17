@@ -55,6 +55,18 @@ namespace HandTrackingProject.Burger
       return height;
     }
 
+    // Tha mot vat co khung bao 'bounds' ngay luc nay thi dia co hut khong? (dung cho vong bao cho tha)
+    // landing = diem no se nam xuong (dinh chong hien tai), radius = co vong sang quanh dia.
+    public bool WillCatch(Bounds bounds, out Vector3 landing, out float radius)
+    {
+      var origin = GetOrigin();
+      landing = new Vector3(origin.x, origin.y + StackHeight(), origin.z);
+      radius = _ownCollider != null ? _ownCollider.bounds.extents.x : _snapWidth * 0.5f;
+      return Mathf.Abs(bounds.center.x - origin.x) <= _snapWidth * 0.5f + bounds.extents.x
+             && Mathf.Abs(bounds.center.z - origin.z) <= _snapDepth * 0.5f + bounds.extents.z
+             && bounds.min.y >= landing.y;
+    }
+
     private void FixedUpdate()
     {
       var origin = GetOrigin();

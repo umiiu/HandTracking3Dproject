@@ -231,7 +231,7 @@ namespace HandTrackingProject.Burger
       }
 
       // Ben trai, khong che khach va ban
-      if (!_orders.IsGameOver && Time.unscaledTime <= _resultUntil) DrawResultCard(left + 8f, top + 116f);
+      if (!_orders.IsGameOver && Time.unscaledTime <= _resultUntil) DrawResultCard(left + 8f, top + 232f);
 
       DrawBellLabel(scale);
       GUI.matrix = savedMatrix;

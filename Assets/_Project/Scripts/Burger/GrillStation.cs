@@ -220,6 +220,21 @@ namespace HandTrackingProject.Burger
       }
     }
 
+    // Tha mot vat co khung bao 'bounds' ngay luc nay thi vi nuong co hut khong? (dung cho vong bao cho tha)
+    public bool WillCatch(Bounds bounds, out Vector3 landing, out float radius)
+    {
+      landing = transform.position;
+      radius = _slotDiameter * 0.5f;
+      var d = bounds.center - transform.position;
+      if (Mathf.Abs(d.x) > _size.x * 0.5f + bounds.extents.x) return false;
+      if (Mathf.Abs(d.z) > _size.y * 0.5f + bounds.extents.z) return false;
+      if (d.y < 0f) return false;
+      var free = NearestFreeSlot(bounds.center);
+      if (free < 0) return false;
+      landing = SlotPosition(free);
+      return true;
+    }
+
     private int SlotOf(Cookable c)
     {
       for (var i = 0; i < _slotCount; i++)

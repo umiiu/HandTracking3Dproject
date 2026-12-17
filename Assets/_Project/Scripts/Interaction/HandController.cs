@@ -35,6 +35,9 @@ namespace HandTrackingProject.Interaction
     private GestureDetector _gestures;
     private PlayField _field;
 
+    // Vat ma tay thu index dang cam (null = tay trong). DropIndicator doc de ve vong bao cho tha.
+    public HandInteractable GetHeld(int index) => _hands[index].Held;
+
     private void Awake()
     {
       _processor = GetComponent<LandmarkProcessor>();
