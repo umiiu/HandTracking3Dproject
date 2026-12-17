@@ -84,7 +84,7 @@ namespace HandTrackingProject.Burger
       var front = _queue[0];
       if (_orders.IsWaiting)
       {
-        if (!front.HasArrived) return;
+        if (!front.HasArrived || _orders.IsReviewing) return; // dang xem ket qua: khach dung cho
         _orders.BeginNextOrder();
         front.ShowOrder(_orders.CurrentOrder);
       }

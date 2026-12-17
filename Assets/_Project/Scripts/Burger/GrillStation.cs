@@ -65,6 +65,7 @@ namespace HandTrackingProject.Burger
 
     private Camera _camera;
     private Font _font;
+    private OrderManager _orders; // de biet khi nao dong ho dang dung vi mat tay
 
     private string _toastText = "";
     private Color _toastColor = Color.white;
@@ -175,7 +176,9 @@ namespace HandTrackingProject.Burger
           else if (rise > _reach) continue; // het o va chua cham vi: khong nuong
         }
 
-        cookable.Heat(Time.deltaTime);
+        // Dong ho don hang dang dung vi mat tay thi bep cung dung, khong de thit chay oan
+        if (_orders == null) _orders = FindFirstObjectByType<OrderManager>();
+        if (_orders == null || !_orders.IsTimerFrozenNoHand) cookable.Heat(Time.deltaTime);
 
         if (cookable.State == CookState.Burnt && cookable.BurntTime >= _burntVanishSeconds)
         {

@@ -1,3 +1,4 @@
+using HandTrackingProject.Core;
 using HandTrackingProject.Gestures;
 using HandTrackingProject.Processing;
 using UnityEngine;
@@ -14,6 +15,8 @@ namespace HandTrackingProject.Burger
     private const int PlateToast = 2;
 
     [SerializeField] private float _toastSeconds = 0.7f;
+    [Tooltip("Tay phai tha ra va van nam trong khung hinh lau hon muc nay (giay) moi hien chu Release, tranh nhay chu khi camera chap chon.")]
+    [SerializeField] private float _releaseToastDelay = 0.25f;
     [Tooltip("Mat tay bao lau thi hien goi y (giay).")]
     [SerializeField] private float _noHandHintDelay = 1.5f;
     [Tooltip("Font tuy chon (vd Lilita One). De trong = font mac dinh.")]
@@ -38,10 +41,13 @@ namespace HandTrackingProject.Burger
     private readonly Toast[] _toasts = { new Toast(), new Toast(), new Toast() };
     private readonly Vector3[] _anchors = new Vector3[3];
     private readonly bool[] _tracked = new bool[2];
+    private readonly float[] _releaseAt = new float[2];                 // 0 = khong co chu Release nao dang cho
+    private readonly float[] _lostAt = { -10f, -10f };                  // lan cuoi tay bi mat
     private readonly string[,] _chipText = new string[2, 5];
 
     private LandmarkProcessor _processor;
     private GestureDetector _gestures;
+    private IHandSideSource _handView;
     private OrderManager _orders;
     private BurgerPlate _plate;
     private float _lastHandTime;
@@ -56,6 +62,7 @@ namespace HandTrackingProject.Burger
     {
       _processor = GetComponent<LandmarkProcessor>();
       _gestures = GetComponent<GestureDetector>();
+      _handView = GetComponent<IHandSideSource>();
       _orders = GetComponent<OrderManager>();
       if (_processor == null || _gestures == null)
       {
@@ -100,9 +107,31 @@ namespace HandTrackingProject.Burger
       if (_roundTexture != null) Destroy(_roundTexture);
     }
 
-    private void OnGrab(int hand) => Flash(hand, "Grab", Orange);
-    private void OnPinch(int hand) => Flash(hand, "Pinch", Accent);
-    private void OnRelease(int hand) => Flash(hand, "Release", Color.white);
+    private void OnGrab(int hand) => OnClosed(hand, "Grab", Orange);
+    private void OnPinch(int hand) => OnClosed(hand, "Pinch", Accent);
+
+    private void OnClosed(int hand, string text, Color color)
+    {
+      _releaseAt[hand] = 0f;
+      if (Time.unscaledTime - _lostAt[hand] < 0.6f) return; // tay vua chap chon roi hien lai: khong phai cam moi
+      Flash(hand, text, color);
+    }
+
+    // Chua hien ngay: LateUpdate doi xem day la tha that hay chi la camera mat tay mot nhip
+    private void OnRelease(int hand) => _releaseAt[hand] = Time.unscaledTime + _releaseToastDelay;
+
+    private void UpdateReleaseToast(int hand, bool tracked)
+    {
+      if (!tracked)
+      {
+        if (_releaseAt[hand] > 0f) _lostAt[hand] = Time.unscaledTime;
+        _releaseAt[hand] = 0f;
+        return;
+      }
+      if (_releaseAt[hand] <= 0f || Time.unscaledTime < _releaseAt[hand]) return;
+      _releaseAt[hand] = 0f;
+      Flash(hand, "Release", Color.white);
+    }
 
     private void Flash(int slot, string text, Color color)
     {
@@ -121,6 +150,7 @@ namespace HandTrackingProject.Burger
       {
         var hand = _processor.GetHand(i);
         _tracked[i] = hand.IsTracked;
+        UpdateReleaseToast(i, hand.IsTracked);
         if (!hand.IsTracked) continue;
         any = true;
         _anchors[i] = hand.Positions[9]; // giua long ban tay
@@ -189,8 +219,23 @@ namespace HandTrackingProject.Burger
       GUI.color = savedColor;
     }
 
+    // So o (0/1) cua LandmarkProcessor khong phai la trai/phai that. Hoi CartoonHandView xem moi o dang ve tay nao,
+    // neu nguoc thi trao 2 chip. Hai o cung bao mot ben (hiem) thi giu nguyen, de khong mat chip nao.
+    private bool ChipsSwapped()
+    {
+      if (_handView == null) return false;
+      var a = _handView.GetShownSide(0);
+      var b = _handView.GetShownSide(1);
+      if (_tracked[0] && _tracked[1])
+        return (a == HandSide.Right && b != HandSide.Right) || (b == HandSide.Left && a != HandSide.Left);
+      if (_tracked[0]) return a == HandSide.Right;
+      if (_tracked[1]) return b == HandSide.Left;
+      return false;
+    }
+
     private void DrawChips(float x, float y)
     {
+      var swapped = ChipsSwapped();
       for (var h = 0; h < 2; h++)
       {
         var rect = new Rect(x + h * 104f, y, 98f, 28f);
@@ -198,9 +243,10 @@ namespace HandTrackingProject.Burger
 
         Color dot;
         var text = _chipText[h, 0];
-        if (_tracked[h])
+        var slot = swapped ? 1 - h : h; // h = chip (0 = L, 1 = R), slot = o chua tay do
+        if (_tracked[slot])
         {
-          var gesture = _gestures.GetGesture(h);
+          var gesture = _gestures.GetGesture(slot);
           text = _chipText[h, 1 + (int)gesture];
           dot = gesture == HandGesture.Pinch ? Accent : gesture == HandGesture.Fist ? Orange : Good;
         }

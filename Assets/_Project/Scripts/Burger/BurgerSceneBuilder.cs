@@ -187,6 +187,7 @@ namespace HandTrackingProject.Burger
       // Vong bao cho tha + o camera nho o goc
       if (GetComponent<DropIndicator>() == null) gameObject.AddComponent<DropIndicator>();
       if (GetComponent<CameraPreviewHUD>() == null) gameObject.AddComponent<CameraPreviewHUD>();
+      if (GetComponent<BinLabelsHUD>() == null) gameObject.AddComponent<BinLabelsHUD>().SetFont(_signFont);
 
       // Banner loi camera (RETRY / OPEN SETTINGS) va nhac nen: tu them neu scene chua gan tay
       if (GetComponent<CameraStatusBanner>() == null)

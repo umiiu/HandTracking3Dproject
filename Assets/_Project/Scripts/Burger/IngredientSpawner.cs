@@ -20,6 +20,8 @@ namespace HandTrackingProject.Burger
     [Tooltip("Vat bi keo di xa khay hon khoang nay thi sinh vat moi. Nen lon hon be ngang vat.")]
     [SerializeField] private float _respawnDistance = 1f;
 
+    public IngredientType Type => _type; // BinLabelsHUD doc de ghi ten khay
+
     private ModelSlot _model;
     private float _floorY;
     private bool _hasFloorY;

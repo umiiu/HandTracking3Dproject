@@ -54,6 +54,9 @@ namespace HandTrackingProject.Burger
     private const float RowGap = 4f;
 
     private OrderManager _orders;
+    private IngredientIcons _icons;
+    private string _nextText = "";
+    private int _cachedNextSeconds = -1;
     private TouchButton _bell;
     private Camera _bellCamera;
 
@@ -67,7 +70,6 @@ namespace HandTrackingProject.Burger
     private string _orderText = "";
     private string _titleText = "";
     private string _scoreText = "0";
-    private string _levelText = "1";
     private string _timerText = "";
     private string _streakText = "";
     private string _finalScoreText = "";
@@ -75,7 +77,6 @@ namespace HandTrackingProject.Burger
     private int _cachedScore = -1;
     private int _cachedOrderNumber = -1;
     private bool _cachedWaiting;
-    private int _cachedLevel = -1;
     private int _cachedSeconds = -1;
     private int _cachedStreak = -1;
     private int _maxLives;
@@ -136,6 +137,7 @@ namespace HandTrackingProject.Burger
       }
       _textures.Clear();
       _rounded.Clear();
+      _icons?.Dispose();
     }
 
     private void OnOrderFinished(DeliveryResult result, int delta)
@@ -231,7 +233,9 @@ namespace HandTrackingProject.Burger
       }
 
       // Ben trai, khong che khach va ban
-      if (!_orders.IsGameOver && Time.unscaledTime <= _resultUntil) DrawResultCard(left + 8f, top + 232f);
+      // Co nut NEXT ORDER: bang o lai den khi qua don moi. Tat nut: bang tu tat sau _resultSeconds nhu cu.
+      var showResult = _orders.WaitsForNextButton ? _orders.IsReviewing : Time.unscaledTime <= _resultUntil;
+      if (!_orders.IsGameOver && showResult) DrawResultCard(left + 8f, top + 232f);
 
       DrawBellLabel(scale);
       GUI.matrix = savedMatrix;
@@ -254,6 +258,7 @@ namespace HandTrackingProject.Burger
       if (_orders.IsGameOver) { main = "Game over"; color = Bad; }
       else if (Time.unscaledTime <= _messageUntil) { main = _message; color = _messageColor; }
       else if (_orders.IsTimerFrozenNoHand) { main = "Clock paused - show your hand"; color = Accent; }
+      else if (_orders.IsReviewing) { main = "Ready for the next order?"; color = Color.white; }
       else if (_orders.IsWaiting) { main = "Waiting for a customer..."; color = Color.white; }
       else { main = "Build the burger on the ticket"; color = Color.white; }
       Label(new Rect(rect.x, rect.y + 22f, rect.width, 34f), main, _headline, color);
@@ -273,19 +278,13 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    // O Level va Diem o goc phai tren. Tra ve toa do Y cua day.
+    // O Diem o goc phai tren (Level va coins da co o thanh giua cua RewardSystem). Tra ve toa do Y cua day.
     private float DrawStatPills(float right, float y)
     {
       var scoreRect = new Rect(right - 150f, y, 150f, 40f);
       Fill(scoreRect, Ink, 20);
-      Fill(new Rect(scoreRect.x + 8f, y + 8f, 24f, 24f), new Color(1f, 0.78f, 0.15f), 12);
-      Fill(new Rect(scoreRect.x + 13f, y + 13f, 14f, 14f), new Color(1f, 0.92f, 0.45f), 7);
-      Label(new Rect(scoreRect.x + 40f, y, scoreRect.width - 52f, 40f), _scoreText, _score, Good);
-
-      var levelRect = new Rect(scoreRect.x - 8f - 96f, y, 96f, 40f);
-      Fill(levelRect, Ink, 20);
-      Label(new Rect(levelRect.x + 14f, y, 34f, 40f), "LV", _tinyLeft, Accent);
-      Label(new Rect(levelRect.x + 40f, y, levelRect.width - 54f, 40f), _levelText, _score, Color.white);
+      Label(new Rect(scoreRect.x + 16f, y, 56f, 40f), "SCORE", _tinyLeft, Accent);
+      Label(new Rect(scoreRect.x + 66f, y, scoreRect.width - 82f, 40f), _scoreText, _score, Good);
       return y + 40f;
     }
 
@@ -339,6 +338,9 @@ namespace HandTrackingProject.Burger
         else if (i == _orders.WrongIndex) Fill(Grow(row, 2.5f), Bad, 11);
 
         Fill(row, Colors[type], 9);
+        var badge = new Rect(row.x + 2f, row.y + 1f, 24f, 24f);
+        Fill(badge, new Color(1f, 1f, 1f, 0.88f), 12);
+        _icons.Draw(Grow(badge, -1f), order[i]);
         Label(row, name, _row, Colors[type].grayscale > 0.5f ? Color.black : Color.white, false);
         rowY += RowHeight + RowGap;
       }
@@ -359,7 +361,8 @@ namespace HandTrackingProject.Burger
     private void DrawResultCard(float x, float y)
     {
       var correct = _result == DeliveryResult.Correct;
-      var rect = new Rect(x, y, 210f, correct ? 196f : 128f);
+      var baseHeight = correct ? 196f : 128f;
+      var rect = new Rect(x, y, 210f, baseHeight + (_orders.IsReviewing ? 72f : 0f));
       Fill(new Rect(rect.x + 3f, rect.y + 5f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.28f), 14);
       Fill(rect, Paper, 14);
 
@@ -384,6 +387,19 @@ namespace HandTrackingProject.Burger
       }
       Fill(new Rect(x + 16f, rowY, rect.width - 32f, 2f), new Color(0f, 0f, 0f, 0.2f), 1);
       Label(new Rect(x, rowY + 5f, rect.width, 26f), _resultTotal, _headline, titleColor, false);
+
+      if (!_orders.IsReviewing) return;
+      var seconds = Mathf.CeilToInt(Mathf.Max(0f, _orders.ReviewTimeLeft));
+      if (seconds != _cachedNextSeconds)
+      {
+        _cachedNextSeconds = seconds;
+        _nextText = "NEXT ORDER  (" + seconds + ")";
+      }
+      var button = new Rect(x + 14f, y + baseHeight, rect.width - 28f, 42f);
+      Fill(button, new Color(0.18f, 0.7f, 0.3f), 21);
+      Label(button, _nextText, _bellLabel, Color.white);
+      Label(new Rect(x, button.yMax + 4f, rect.width, 20f), "click, or hold the bell", _tiny, PaperInk, false);
+      if (GUI.Button(button, GUIContent.none, GUIStyle.none)) _orders.ContinueToNextOrder();
     }
 
     private void ResultRow(float x, float y, string label, string value)
@@ -468,7 +484,7 @@ namespace HandTrackingProject.Burger
 
       var text = _orders.IsGameOver
         ? (progress > 0f ? "HOLD..." : "HOLD TO REPLAY")
-        : (progress > 0f ? "HOLD..." : "HOLD TO DELIVER");
+        : progress > 0f ? "HOLD..." : _orders.IsReviewing ? "HOLD FOR NEXT" : "HOLD TO DELIVER";
       Label(rect, text, _bellLabel, progress > 0.5f ? Color.black : Color.white, false);
     }
 
@@ -494,11 +510,6 @@ namespace HandTrackingProject.Burger
         _orderText = "ORDER #" + _cachedOrderNumber;
         _titleText = _cachedWaiting ? _orderText : _orderText + "  -  " + BurgerNames.For(_orders.CurrentOrder);
       }
-      if (_orders.Level != _cachedLevel)
-      {
-        _cachedLevel = _orders.Level;
-        _levelText = _cachedLevel.ToString();
-      }
       if (_orders.Streak != _cachedStreak)
       {
         _cachedStreak = _orders.Streak;
@@ -512,6 +523,7 @@ namespace HandTrackingProject.Burger
     {
       if (_tiny != null) return;
       _star = MakeStar(64);
+      _icons = new IngredientIcons();
       _tiny = MakeText(12, true, TextAnchor.MiddleCenter);
       _tinyLeft = MakeText(12, true, TextAnchor.MiddleLeft);
       _headline = MakeText(22, true, TextAnchor.MiddleCenter);
@@ -519,7 +531,7 @@ namespace HandTrackingProject.Burger
       _ticketTitle = MakeText(16, true, TextAnchor.MiddleLeft);
       _ticketTimer = MakeText(15, true, TextAnchor.MiddleRight);
       _row = MakeText(14, true, TextAnchor.MiddleLeft);
-      _row.padding = new RectOffset(10, 4, 0, 0);
+      _row.padding = new RectOffset(32, 4, 0, 0);
       _warn = MakeText(13, true, TextAnchor.MiddleLeft);
       _streak = MakeText(13, true, TextAnchor.MiddleLeft);
       _over = MakeText(38, true, TextAnchor.MiddleCenter);

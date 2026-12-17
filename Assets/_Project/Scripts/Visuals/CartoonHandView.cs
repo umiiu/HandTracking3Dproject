@@ -15,7 +15,7 @@ namespace HandTrackingProject.Visuals
   //      script tu doc co nay tu ICameraPreview (cung GameObject), hoac dung o "Image Is Mirrored".
   // Co ca 2 model (the_hand va the_hand_left) thi dung dung model theo tay that va lat diem tracking neu can.
   [DefaultExecutionOrder(200)]
-  public class CartoonHandView : MonoBehaviour
+  public class CartoonHandView : MonoBehaviour, IHandSideSource
   {
     [Header("Model")]
     [Tooltip("Model tay PHAI (the_hand, da import).")]
@@ -111,6 +111,17 @@ namespace HandTrackingProject.Visuals
     private readonly Rig[] _leftRigs = new Rig[HandCount];   // null neu khong co model tay trai
     private readonly HandState[] _states = { new HandState(), new HandState() };
     private Material _materialInstance;
+
+    // Tay o o 'slot' dang duoc ve la tay nao: Left / Right, hoac Unknown neu chua ve.
+    // HandStatusHUD dung cai nay de chu L/R tren man hinh khop voi ban tay 3D (so o KHONG noi len trai/phai).
+    public HandSide GetShownSide(int slot)
+    {
+      var state = _states[slot];
+      if (!isActiveAndEnabled || !state.WasTracked) return HandSide.Unknown;
+      if (state.ShownSide == 1) return HandSide.Right;
+      if (state.ShownSide == 2) return HandSide.Left;
+      return HandSide.Unknown;
+    }
 
     private bool ImageIsMirrored
     {

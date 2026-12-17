@@ -26,6 +26,12 @@ namespace HandTrackingProject.Burger
     [Tooltip("Mat tay bao lau (giay) thi dung dong ho.")]
     [SerializeField] private float _noHandFreezeDelay = 1.5f;
 
+    [Header("Bang ket qua")]
+    [Tooltip("Bat: giao xong thi cho nguoi choi bam NEXT ORDER (chuot hoac giu tay tren chuong) roi moi ra don moi.")]
+    [SerializeField] private bool _waitForNextButton = true;
+    [Tooltip("Khong bam thi tu qua don moi sau bay nhieu giay.")]
+    [SerializeField] private float _autoNextSeconds = 6f;
+
     [Header("Mang song")]
     [Tooltip("So lan duoc sai / het gio truoc khi thua.")]
     [SerializeField] private int _startingLives = 3;
@@ -101,6 +107,18 @@ namespace HandTrackingProject.Burger
 
     private bool _useCustomers;
 
+    // true = don vua xong, dang hien bang ket qua va cho bam NEXT ORDER (IsWaiting cung = true)
+    public bool IsReviewing { get; private set; }
+    public float ReviewTimeLeft { get; private set; }
+    public bool WaitsForNextButton => _waitForNextButton;
+
+    public void ContinueToNextOrder()
+    {
+      if (!IsReviewing || !IsRunning || IsPaused) return;
+      IsReviewing = false;
+      QueueNextOrder();
+    }
+
     // true = dang cho khach toi quay, chua co don va chua dem gio
     public bool IsWaiting { get; private set; }
 
@@ -121,7 +139,7 @@ namespace HandTrackingProject.Burger
 
     public void BeginNextOrder()
     {
-      if (!IsRunning || !IsWaiting) return;
+      if (!IsRunning || !IsWaiting || IsReviewing) return;
       StartNewOrder();
     }
 
@@ -182,6 +200,13 @@ namespace HandTrackingProject.Burger
 
       UpdateNoHandState();
 
+      if (IsReviewing && IsRunning && !IsPaused)
+      {
+        ReviewTimeLeft -= Time.deltaTime;
+        if (ReviewTimeLeft <= 0f) ContinueToNextOrder();
+        return;
+      }
+
       if (!IsRunning || IsWaiting || IsPaused) return;
       if (IsTimerFrozenNoHand) return; // mat tay: dung dong ho, thay tay lai thi chay tiep
 
@@ -226,6 +251,7 @@ namespace HandTrackingProject.Burger
         return;
       }
       if (IsGameOver) Restart();
+      else if (IsReviewing) ContinueToNextOrder();
       else Deliver();
     }
 
@@ -299,6 +325,7 @@ namespace HandTrackingProject.Burger
     private void EnterTitle()
     {
       IsTitle = true;
+      IsReviewing = false;
       IsRunning = false;
       IsGameOver = false;
       IsWaiting = false;
@@ -308,6 +335,7 @@ namespace HandTrackingProject.Burger
     private void StartGame()
     {
       IsTitle = false;
+      IsReviewing = false;
       SetPaused(false);
       Score = 0;
       OrdersCompleted = 0;
@@ -487,7 +515,18 @@ namespace HandTrackingProject.Burger
         EndGame();
         return;
       }
-      QueueNextOrder();
+
+      if (!_waitForNextButton)
+      {
+        QueueNextOrder();
+        return;
+      }
+      IsReviewing = true;
+      ReviewTimeLeft = _autoNextSeconds;
+      IsWaiting = true;
+      _order.Clear();
+      TimeLeft = 0f;
+      RefreshProgress();
     }
 
     private void EndGame()
