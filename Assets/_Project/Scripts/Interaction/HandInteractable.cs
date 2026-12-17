@@ -7,8 +7,8 @@ namespace HandTrackingProject.Interaction
   [RequireComponent(typeof(Rigidbody))]
   public class HandInteractable : MonoBehaviour
   {
-    [SerializeField] private float _followStrength = 20f;
-    [SerializeField] private float _maxSpeed = 15f;
+    [SerializeField] private float _followStrength = 35f; // cao hon = vat dinh sat tay hon (it tre)
+    [SerializeField] private float _maxSpeed = 25f;
     [SerializeField] private Color _hoverColor = Color.yellow;
     [SerializeField] private Color _heldColor = Color.red;
 

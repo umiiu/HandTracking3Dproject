@@ -32,6 +32,13 @@ namespace HandTrackingProject.Processing
     [Tooltip("Tay cang nhanh thi cang giam lam muot, de khong bi tre. 0 = tat.")]
     [SerializeField] private float _speedResponse = 1f;
 
+    [Header("Lam muot rieng cho dien thoai (Android)")]
+    [Tooltip("Tren dien thoai tay da bi tre do camera + nhan dien, nen lam muot it hon de bot cam giac cham. " +
+             "Chi dung khi chay tren Android (PC van dung 'Smoothing Time' o tren). Tang len neu tay bi rung.")]
+    [SerializeField] private float _phoneSmoothingTime = 0.03f;
+    [Tooltip("Tren Android: tay di cang nhanh cang it lam muot (cao hon = theo tay sat hon).")]
+    [SerializeField] private float _phoneSpeedResponse = 3f;
+
     [Header("Ghep tay giua cac frame")]
     [Tooltip("Co tay moi cach co tay cu toi da bao nhieu (theo ti le anh 0..1) thi van coi la CUNG MOT tay. " +
              "Tang len neu vay tay rat nhanh ma hay mat tay; giam xuong neu hai tay hay bi ghep nham.")]
@@ -238,7 +245,11 @@ namespace HandTrackingProject.Processing
 
         // EMA: moi frame di mot phan quang duong toi vi tri moi
         var speed = Vector3.Distance(target.Positions[i], goal);
+#if UNITY_ANDROID && !UNITY_EDITOR
+        var time = _phoneSmoothingTime / (1f + speed * _phoneSpeedResponse * 5f);
+#else
         var time = _smoothingTime / (1f + speed * _speedResponse * 5f);
+#endif
         var alpha = time > 0f ? 1f - Mathf.Exp(-Time.deltaTime / time) : 1f;
         target.Positions[i] = Vector3.Lerp(target.Positions[i], goal, alpha);
       }
