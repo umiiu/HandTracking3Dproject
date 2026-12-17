@@ -127,7 +127,7 @@ namespace HandTrackingProject.Visuals
     {
       get
       {
-        if (_autoDetectImageMirror && _preview != null) return _preview.PreviewFlipHorizontally;
+        if (_autoDetectImageMirror && _preview != null) return _preview.IsMirrored;
         return _imageIsMirrored;
       }
     }

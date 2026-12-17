@@ -18,6 +18,14 @@ namespace HandTrackingProject.Processing
     [Tooltip("Do phong dai do sau (truc Z).")]
     [SerializeField] private float _depthScale = 1f;
 
+    [Header("Tam voi cua tay")]
+    [Tooltip("BAT: toan bo chieu ngang anh camera (0..1) duoc trai ra het chieu ngang MAN HINH. " +
+             "Dien thoai co man hinh rat dai (20:9) nen khong bat thi tay phai ra sat mep camera moi cham duoc chuong / vi nuong.")]
+    [SerializeField] private bool _fillScreenWidth = true;
+    [Tooltip("He so tam voi (chi doi VI TRI tay, khong doi kich thuoc ban tay). 1 = tay phai ra het mep anh camera moi toi mep man hinh. " +
+             "1.2 = chi can di ~83% quang duong. Tang neu van kho voi toi chuong / vi nuong; giam neu tay bay qua nhanh.")]
+    [Range(1f, 2f)] [SerializeField] private float _reachGain = 1.2f;
+
     [Header("Lam muot")]
     [Tooltip("Do muot khi tay dung yen (giay). Cao hon = it rung hon nhung tre hon.")]
     [SerializeField] private float _smoothingTime = 0.08f;
@@ -201,7 +209,14 @@ namespace HandTrackingProject.Processing
     {
       // Kich thuoc "man chieu" ao nam truoc camera, vua khit chieu cao man hinh
       var height = 2f * _distance * Mathf.Tan(_viewCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
-      var width = height * aspect;
+      var width = height * aspect; // kich thuoc that cua ban tay (giu nguyen de tay khong bi meo)
+
+      // Chi DICH CHUYEN ca ban tay theo co tay: co tay di tu 0..1 trong anh se phu het man hinh (nhan them he so tam voi).
+      // Cac khop con lai giu nguyen vi tri tuong doi so voi co tay => hinh dang ban tay khong bi keo gian.
+      var reachWidth = _fillScreenWidth ? height * _viewCamera.aspect : width;
+      var wrist = source.Landmarks[0];
+      var shiftX = (wrist.x - 0.5f) * (reachWidth * _reachGain - width);
+      var shiftY = (0.5f - wrist.y) * height * (_reachGain - 1f);
 
       for (var i = 0; i < HandData.LandmarkCount; i++)
       {
@@ -209,8 +224,8 @@ namespace HandTrackingProject.Processing
         var p = source.Landmarks[i];
         // Anh: goc tren-trai, y huong xuong. Unity: y huong len, goc o giua.
         var local = new Vector3(
-          (p.x - 0.5f) * width,
-          (0.5f - p.y) * height,
+          (p.x - 0.5f) * width + shiftX,
+          (0.5f - p.y) * height + shiftY,
           _distance + p.z * width * _depthScale);
         var goal = _viewCamera.transform.TransformPoint(local);
 

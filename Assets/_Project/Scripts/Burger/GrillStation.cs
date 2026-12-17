@@ -65,6 +65,7 @@ namespace HandTrackingProject.Burger
 
     private Camera _camera;
     private Font _font;
+    private Material _ringMaterial; // vat lieu mau (DebugMat): primitive mac dinh bi hong khi build
     private OrderManager _orders; // de biet khi nao dong ho dang dung vi mat tay
 
     private string _toastText = "";
@@ -75,9 +76,11 @@ namespace HandTrackingProject.Burger
     private GUIStyle _label;
     private Texture2D _white;
 
-    public void Configure(Camera camera, Vector2 size, Font font, int slotCount = 2, float slotDiameter = 0.8f)
+    public void Configure(Camera camera, Vector2 size, Font font, int slotCount = 2, float slotDiameter = 0.8f,
+      Material ringMaterial = null)
     {
       _camera = camera;
+      _ringMaterial = ringMaterial;
       _size = size;
       _font = font;
       _slotCount = Mathf.Clamp(slotCount, 1, MaxSlots);
@@ -361,6 +364,9 @@ namespace HandTrackingProject.Burger
       go.transform.localScale = new Vector3(diameter, 0.004f, diameter);
 
       discRenderer = go.GetComponent<Renderer>();
+      // Vat lieu mac dinh cua primitive dung shader bi cat khi build => hien mau hong. Dung vat lieu da keo vao Builder.
+      if (_ringMaterial != null) discRenderer.sharedMaterial = _ringMaterial;
+      else Debug.LogWarning("GrillStation: no material given, grill rings may turn pink in a build.");
       discRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
       discRenderer.receiveShadows = false;
       discRenderer.material.color = color;

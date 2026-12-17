@@ -72,14 +72,26 @@ namespace HandTrackingProject.Tracking
     public float LatencyMs => System.Threading.Interlocked.Read(ref _latestLatencyMs);
 
     public Texture PreviewTexture => _webCam != null && _webCam.width > 16 ? _webCam : null;
-    public bool PreviewFlipHorizontally => _mirror;
-    public bool PreviewFlipVertically => _webCam != null && _webCam.videoVerticallyMirrored;
+    // Nguoi choi xoay dien thoai 180 do thi anh camera bi xoay theo (videoRotationAngle = 180)
+    private bool UpsideDown => _webCam != null && _webCam.videoRotationAngle == 180;
+    public bool IsMirrored => _mirror;
+    public bool PreviewFlipHorizontally => _mirror ^ UpsideDown;
+    public bool PreviewFlipVertically => _webCam != null && (_webCam.videoVerticallyMirrored ^ UpsideDown);
 
     public HandTrackingData GetTrackingData() => _data;
 
     private void Awake()
     {
       _latestResult = HandLandmarkerResult.Alloc(HandTrackingData.MaxHands);
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+      // Khoa game o che do ngang (van xoay duoc ca hai chieu ngang)
+      UnityEngine.Screen.autorotateToPortrait = false;
+      UnityEngine.Screen.autorotateToPortraitUpsideDown = false;
+      UnityEngine.Screen.autorotateToLandscapeLeft = true;
+      UnityEngine.Screen.autorotateToLandscapeRight = true;
+      UnityEngine.Screen.orientation = UnityEngine.ScreenOrientation.AutoRotation;
+#endif
     }
 
     private void OnEnable()
@@ -221,20 +233,10 @@ namespace HandTrackingProject.Tracking
                 $"videoVerticallyMirrored={_webCam.videoVerticallyMirrored}, " +
                 $"videoRotationAngle={_webCam.videoRotationAngle}");
 
-      var transformation = Mediapipe.Unity.Experimental.ImageTransformationOptions.Build(
-        _mirror, _webCam.videoVerticallyMirrored, (RotationAngle)_webCam.videoRotationAngle);
-      var processingOptions = new Mediapipe.Tasks.Vision.Core.ImageProcessingOptions(
-        rotationDegrees: (int)transformation.rotationAngle);
-
       _framePool = new Mediapipe.Unity.Experimental.TextureFramePool(
         _webCam.width, _webCam.height, TextureFormat.RGBA32, 10);
 
-      // Anh bi xoay 90/270 do thi chieu rong va cao doi cho cho nhau (camera dien thoai de doc)
-      var rotatedSideways = (transformation.rotationAngle == RotationAngle.Rotation90 ||
-                             transformation.rotationAngle == RotationAngle.Rotation270);
-      _data.ImageAspect = rotatedSideways
-        ? (float)_webCam.height / _webCam.width
-        : (float)_webCam.width / _webCam.height;
+      _data.ImageAspect = (float)_webCam.width / _webCam.height;
 
       _clock.Restart();
       _lastTimestampMs = -1;
@@ -251,6 +253,12 @@ namespace HandTrackingProject.Tracking
           yield return null;
           continue;
         }
+
+        // Tinh lai moi frame vi nguoi choi co the xoay may bat cu luc nao
+        var transformation = Mediapipe.Unity.Experimental.ImageTransformationOptions.Build(
+          _mirror, _webCam.videoVerticallyMirrored, (RotationAngle)_webCam.videoRotationAngle);
+        var processingOptions = new Mediapipe.Tasks.Vision.Core.ImageProcessingOptions(
+          rotationDegrees: (int)transformation.rotationAngle);
 
         request = textureFrame.ReadTextureAsync(
           _webCam, transformation.flipHorizontally, transformation.flipVertically);
@@ -338,9 +346,14 @@ namespace HandTrackingProject.Tracking
           var hand = _data.Hands[h];
 
           var points = hands[h].landmarks;
+          var upsideDown = UpsideDown;
           for (var i = 0; i < points.Count && i < HandData.LandmarkCount; i++)
           {
-            hand.Landmarks[i] = new Vector3(points[i].x, points[i].y, points[i].z);
+            var p = points[i];
+            // MediaPipe tra toa do theo anh GOC (chua xoay), nen phai tu xoay 180 do
+            hand.Landmarks[i] = upsideDown
+              ? new Vector3(1f - p.x, 1f - p.y, p.z)
+              : new Vector3(p.x, p.y, p.z);
           }
 
           if (worlds != null && h < worlds.Count)

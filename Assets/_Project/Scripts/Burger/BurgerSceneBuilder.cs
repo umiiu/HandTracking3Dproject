@@ -564,7 +564,8 @@ namespace HandTrackingProject.Burger
         go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FoodTruckEnvironment.GrillTopY,
           FoodTruckEnvironment.GrillZ);
         go.AddComponent<GrillStation>().Configure(processor.ViewCamera,
-          new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth), _signFont);
+          new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth), _signFont,
+          2, 0.8f, _material);
         return;
       }
 
@@ -586,7 +587,7 @@ namespace HandTrackingProject.Burger
       // Vung hut to hon mat vi mot chut (tha lech van "dinh"); vong tron nho hon mat luoi de nam gon tren luoi
       var station = go.AddComponent<GrillStation>();
       station.Configure(processor.ViewCamera, new Vector2(bowlDiameter * 1.15f, bowlDiameter * 1.15f), _signFont,
-        1, bowlDiameter * 0.78f);
+        1, bowlDiameter * 0.78f, _material);
 
       // Nguyen lieu roi xuong khe canh vi nuong thi bi huy, khay tu sinh cai moi
       var halfGapWidth = FoodTruckEnvironment.GrillGapWidth * 0.5f - 0.02f;
