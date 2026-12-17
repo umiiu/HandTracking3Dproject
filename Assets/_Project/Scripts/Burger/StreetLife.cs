@@ -23,7 +23,7 @@ namespace HandTrackingProject.Burger
 
     [Header("Nguoi di bo")]
     [SerializeField] private bool _enablePeople = true;
-    [Tooltip("Keo Char1..Char4 vao day. De trong = nguoi ghep bang khoi.")]
+    [Tooltip("Keo model nguoi vao day. De trong = dung model khach hang cua BurgerSceneBuilder.")]
     [SerializeField] private GameObject[] _peopleModels = new GameObject[0];
     [SerializeField] private float _personHeight = 3.2f;
     [SerializeField, Range(0, 6)] private int _peoplePerLane = 3;
@@ -131,6 +131,14 @@ namespace HandTrackingProject.Burger
     private void SetupPeople(Transform root, FoodTruckEnvironment env)
     {
       if (_peoplePerLane == 0) return;
+
+      // Chua gan model rieng thi muon model khach hang
+      if (_peopleModels == null || _peopleModels.Length == 0)
+      {
+        var builder = GetComponent<BurgerSceneBuilder>();
+        if (builder != null) _peopleModels = builder.CustomerPrefabs;
+      }
+
       var group = new GameObject("StreetLife").transform;
       group.SetParent(root, false);
 

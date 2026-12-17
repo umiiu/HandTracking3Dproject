@@ -114,7 +114,6 @@ namespace HandTrackingProject.Burger
       BuildCounterDetails(plateZ, plateSize);
       BuildInterior();
       BuildOutdoorProps();
-      BuildStreetFood();
       BuildBackdrop();
       BuildAnchors();
       BuildLighting();

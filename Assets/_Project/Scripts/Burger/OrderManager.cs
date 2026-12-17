@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using HandTrackingProject.Processing;
@@ -76,41 +77,28 @@ namespace HandTrackingProject.Burger
     [SerializeField] private bool _levelUpGivesLife = true;
     [SerializeField] private int _maxLives = 5;
 
-    // Cac loai nhan co the xuat hien o giua don
     private static readonly IngredientType[] Fillings =
     {
       IngredientType.Patty, IngredientType.Cheese, IngredientType.Lettuce, IngredientType.Tomato
     };
 
-    // Tham so: ket qua, so diem thay doi (am = bi tru)
     public event Action<DeliveryResult, int> OrderFinished;
-    // Het mang. Diem, diem cao nhat va IsNewBest da duoc cap nhat truoc khi su kien nay phat ra.
     public event Action GameEnded;
-
-    // Van choi moi bat dau (lan dau hoac choi lai)
     public event Action GameStarted;
-
-    // Quay ve man hinh tieu de (khach cu se bi don dep)
     public event Action ReturnedToTitle;
-
-    // Tam dung / tiep tuc. Tham so: true = dang tam dung
     public event Action<bool> PauseChanged;
-
-    // Giao sai nhung con duoc sua: (ly do sai, so lan sua con lai). Don CHUA ket thuc, dia KHONG bi xoa.
     public event Action<string, int> WrongAttempt;
-
-    // Trang thai don thay doi (Ordering -> Preparing -> Completed -> Served / Failed)
     public event Action<OrderData> OrderStateChanged;
-
-    // Tham so: level moi. Phat SAU OrderFinished, diem thuong + mang da duoc cong.
     public event Action<int> LevelUp;
 
     private bool _useCustomers;
 
-    // true = don vua xong, dang hien bang ket qua va cho bam NEXT ORDER (IsWaiting cung = true)
     public bool IsReviewing { get; private set; }
     public float ReviewTimeLeft { get; private set; }
     public bool WaitsForNextButton => _waitForNextButton;
+
+    // true = ngay lam viec da ket thuc do het gio mo cua
+    public bool DayFinished { get; private set; }
 
     public void ContinueToNextOrder()
     {
@@ -119,22 +107,14 @@ namespace HandTrackingProject.Burger
       QueueNextOrder();
     }
 
-    // true = dang cho khach toi quay, chua co don va chua dem gio
     public bool IsWaiting { get; private set; }
-
-    // true = dang o man hinh tieu de (chua choi)
     public bool IsTitle { get; private set; }
-
-    // true = tam dung (Time.timeScale = 0)
     public bool IsPaused { get; private set; }
-
-    // true = dang co don nhung dong ho DUNG vi camera khong thay tay (HUD hien nhac "show your hand")
     public bool IsTimerFrozenNoHand { get; private set; }
 
     private LandmarkProcessor _processor;
     private float _noHandTime;
 
-    // CustomerQueueManager goi: tu nay don chi bat dau khi goi BeginNextOrder
     public void UseCustomers() => _useCustomers = true;
 
     public void BeginNextOrder()
@@ -147,15 +127,12 @@ namespace HandTrackingProject.Burger
     private BurgerPlate _plate;
     private int _wrongAttempts;
 
-    // Thong tin don hien tai / don vua xong (null truoc don dau tien)
     public OrderData CurrentOrderData { get; private set; }
 
-    // Ket qua cua don VUA xong (dung cho bang ket qua va cam xuc khach)
-    public int LastStars { get; private set; }            // 0 = hong, 1..3 = giao dung
+    public int LastStars { get; private set; }
     public int LastIngredientPoints { get; private set; }
     public int LastTimeBonus { get; private set; }
     public int LastStreakBonus { get; private set; }
-    // Ly do giao sai (vd "missing tomato"). Rong neu don vua xong khong phai giao sai.
     public string LastMistake { get; private set; } = "";
 
     public bool IsRunning { get; private set; }
@@ -164,31 +141,26 @@ namespace HandTrackingProject.Burger
     public int Score { get; private set; }
     public int BestScore { get; private set; }
     public int Lives { get; private set; }
-    public int Streak { get; private set; }          // so don dung lien tiep
-    public int OrdersCompleted { get; private set; } // chi dem don lam DUNG
-    public int OrderNumber { get; private set; }     // so thu tu don hien tai
+    public int Streak { get; private set; }
+    public int OrdersCompleted { get; private set; }
+    public int OrderNumber { get; private set; }
     public int Level => 1 + OrdersCompleted / Mathf.Max(1, _ordersPerLevel);
     public float TimeLeft { get; private set; }
     public float TimeLimit { get; private set; }
 
-    // ---- Level / thuong (RewardSystem doc cac gia tri nay) ----
     public int LevelUpBonusPoints => _levelUpBonusPoints;
     public bool LastLevelUpGaveLife { get; private set; }
     public int OrdersPerLevel => Mathf.Max(1, _ordersPerLevel);
-    public int OrdersIntoLevel => OrdersCompleted % OrdersPerLevel;   // tien do trong level hien tai
+    public int OrdersIntoLevel => OrdersCompleted % OrdersPerLevel;
     public int CurrentFillings => Mathf.Clamp(_startFillings + OrdersCompleted / OrdersPerLevel, _startFillings, _maxFillings);
 
-    // Thu tu tu DUOI len TREN
     public IReadOnlyList<IngredientType> CurrentOrder => _order;
 
-    // Da xep dung bao nhieu lop (tinh tu day len, dung lien tuc)
     public int MatchedCount { get; private set; }
-    // Vi tri lop dau tien sai (-1 = khong sai). Neu >= so lop cua don nghia la xep THUA lop.
     public int WrongIndex { get; private set; } = -1;
 
     private void Update()
     {
-      // Cai dia do BurgerSceneBuilder tao ra o Start, nen co the chua co ngay luc nay
       if (_plate == null)
       {
         _plate = FindFirstObjectByType<BurgerPlate>();
@@ -208,15 +180,13 @@ namespace HandTrackingProject.Burger
       }
 
       if (!IsRunning || IsWaiting || IsPaused) return;
-      if (IsTimerFrozenNoHand) return; // mat tay: dung dong ho, thay tay lai thi chay tiep
+      if (IsTimerFrozenNoHand) return;
 
       TimeLeft -= Time.deltaTime;
       if (CurrentOrderData != null) CurrentOrderData.WaitTime = Mathf.Max(0f, TimeLimit - TimeLeft);
       if (TimeLeft <= 0f) Finish(DeliveryResult.TimedOut, -_timeoutPenalty);
     }
 
-    // Dem thoi gian khong thay tay nao. Khong co LandmarkProcessor (hoac dang tat) thi coi nhu luc nao cung co tay,
-    // de khong bao gio dung dong ho oan.
     private void UpdateNoHandState()
     {
       if (_processor == null) _processor = GetComponent<LandmarkProcessor>();
@@ -232,16 +202,14 @@ namespace HandTrackingProject.Burger
     private void OnDestroy()
     {
       if (_plate != null) _plate.StackChanged -= RefreshProgress;
-      Time.timeScale = 1f; // dung de lai trang thai pause khi thoat Play
+      Time.timeScale = 1f;
     }
 
-    // Android dua app xuong nen / PC mat focus: tu dong tam dung de khong bi tru mang oan
     private void OnApplicationPause(bool paused)
     {
       if (paused) SetPaused(true);
     }
 
-    // Chuong duoc bam: o Title thi vao choi, dang choi thi giao don, het mang thi choi lai
     public void OnBellPressed()
     {
       if (IsPaused) return;
@@ -255,14 +223,12 @@ namespace HandTrackingProject.Burger
       else Deliver();
     }
 
-    // Bam nut START o man hinh tieu de
     public void StartFromTitle()
     {
       if (!IsTitle || _plate == null) return;
       StartGame();
     }
 
-    // Ve man hinh tieu de (tu menu pause)
     public void ReturnToTitle()
     {
       if (_plate == null) return;
@@ -283,7 +249,6 @@ namespace HandTrackingProject.Burger
 
     public void TogglePause() => SetPaused(!IsPaused);
 
-    // Choi lai tu dau
     public void Restart()
     {
       if (_plate == null) return;
@@ -291,12 +256,27 @@ namespace HandTrackingProject.Burger
       StartGame();
     }
 
-    // Giao don: so burger tren dia voi don hang
+    // Dong cua khi het gio mo cua.
+    // Chi ket thuc khi game van dang chay va khong con don hang dang xu ly.
+    public void CloseShop()
+    {
+      if (!IsRunning || IsPaused || IsReviewing) return;
+
+      DayFinished = true;
+      IsWaiting = false;
+      IsReviewing = false;
+      _order.Clear();
+      TimeLeft = 0f;
+      RefreshProgress();
+
+      EndGame();
+    }
+
     public void Deliver()
     {
       if (!IsRunning || IsWaiting || IsPaused || _plate == null) return;
       var stack = _plate.Stack;
-      if (stack.Count == 0) return; // dia trong thi bo qua, tranh bam nham
+      if (stack.Count == 0) return;
 
       if (IsCorrect(stack))
       {
@@ -307,13 +287,10 @@ namespace HandTrackingProject.Burger
       }
       else
       {
-        // Phai tinh TRUOC Finish, vi Finish xoa dia
         LastMistake = BurgerNames.DescribeMistake(stack, _order);
-        // Dung thu tu, dung loai nhung patty chua chin / da chay
         if (string.IsNullOrEmpty(LastMistake)) LastMistake = NotCookedReason(stack);
         if (_wrongAttempts < _wrongRetriesPerOrder)
         {
-          // Cho sua lai: khong ket thuc don, khong xoa dia, khong tru mang
           _wrongAttempts++;
           WrongAttempt?.Invoke(LastMistake, _wrongRetriesPerOrder - _wrongAttempts);
           return;
@@ -324,6 +301,7 @@ namespace HandTrackingProject.Burger
 
     private void EnterTitle()
     {
+      DayFinished = false;
       IsTitle = true;
       IsReviewing = false;
       IsRunning = false;
@@ -334,6 +312,7 @@ namespace HandTrackingProject.Burger
 
     private void StartGame()
     {
+      DayFinished = false;
       IsTitle = false;
       IsReviewing = false;
       SetPaused(false);
@@ -352,7 +331,6 @@ namespace HandTrackingProject.Burger
       QueueNextOrder();
     }
 
-    // Co khach: cho khach toi quay. Khong co khach (khong dung he thong khach): ra don ngay nhu cu.
     private void QueueNextOrder()
     {
       if (!_useCustomers)
@@ -404,7 +382,6 @@ namespace HandTrackingProject.Burger
       var previous = -1;
       for (var i = 0; i < fillings; i++)
       {
-        // Khong de hai lop giong het nhau lien tiep cho don de doc hon
         int pick;
         do { pick = UnityEngine.Random.Range(0, Fillings.Length); }
         while (pick == previous && Fillings.Length > 1);
@@ -421,20 +398,17 @@ namespace HandTrackingProject.Burger
       for (var i = 0; i < stack.Count; i++)
       {
         if (stack[i].Type != _order[i]) return false;
-        if (!IsCooked(stack[i])) return false; // patty phai nuong chin
+        if (!IsCooked(stack[i])) return false;
       }
       return true;
     }
 
-    // Nguyen lieu khong can nuong (khong co Cookable) luon tinh la san sang
     private static bool IsCooked(Ingredient item)
     {
       var cookable = item.GetComponent<Cookable>();
       return cookable == null || cookable.State == CookState.Cooked;
     }
 
-    // Trang thai nuong cua lop thu index tren dia (0 = day). Lop khong can nuong (hoac index ngoai pham vi)
-    // tra ve Cooked. GameHUD dung de to vien cam "Grill it!" cho lop dung loai nhung chua chin.
     public CookState GetLayerCookState(int index)
     {
       if (_plate == null) return CookState.Cooked;
@@ -463,11 +437,10 @@ namespace HandTrackingProject.Burger
       if (result != DeliveryResult.Correct) LastStars = 0;
       else LastStars = timeFraction >= _threeStarTime ? 3 : timeFraction >= _twoStarTime ? 2 : 1;
 
-      // Het gio / giao dung thi khong co ly do "giao sai"
       if (result != DeliveryResult.Wrong) LastMistake = "";
 
       var before = Score;
-      Score = Mathf.Max(0, Score + points); // diem khong xuong duoi 0
+      Score = Mathf.Max(0, Score + points);
 
       if (result == DeliveryResult.Correct)
       {
@@ -500,7 +473,6 @@ namespace HandTrackingProject.Burger
       _plate.ClearStack();
       OrderFinished?.Invoke(result, Score - before);
 
-      // Len level: cong diem thuong + mang SAU khi OrderFinished da bao ket qua don nay
       LastLevelUpGaveLife = false;
       if (result == DeliveryResult.Correct && Level > levelBefore)
       {
@@ -543,7 +515,6 @@ namespace HandTrackingProject.Burger
       GameEnded?.Invoke();
     }
 
-    // Goi moi khi chong tren dia thay doi, de HUD biet lop nao dung/sai
     private void RefreshProgress()
     {
       MatchedCount = 0;
@@ -564,7 +535,6 @@ namespace HandTrackingProject.Burger
         }
       }
 
-      // Dat lop dau tien len dia = bat dau che bien
       if (stack.Count > 0 && CurrentOrderData != null && CurrentOrderData.State == OrderState.Ordering
           && !IsWaiting && IsRunning)
         SetOrderState(OrderState.Preparing);

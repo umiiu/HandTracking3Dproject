@@ -251,11 +251,16 @@ namespace HandTrackingProject.Burger
       Fill(Grow(rect, 2f), Accent, 18);
       Fill(rect, Ink, 16);
 
-      Label(new Rect(rect.x, rect.y + 5f, rect.width, 18f), _orders.IsGameOver ? "FINISHED" : _titleText, _tiny, Accent);
+      var header = _orders.IsGameOver ? (_orders.DayFinished ? "CLOSING TIME" : "FINISHED") : _titleText;
+      Label(new Rect(rect.x, rect.y + 5f, rect.width, 18f), header, _tiny, Accent);
 
       string main;
       Color color;
-      if (_orders.IsGameOver) { main = "Game over"; color = Bad; }
+      if (_orders.IsGameOver)
+      {
+        main = _orders.DayFinished ? "Day complete!" : "Game over";
+        color = _orders.DayFinished ? Good : Bad;
+      }
       else if (Time.unscaledTime <= _messageUntil) { main = _message; color = _messageColor; }
       else if (_orders.IsTimerFrozenNoHand) { main = "Clock paused - show your hand"; color = Accent; }
       else if (_orders.IsReviewing) { main = "Ready for the next order?"; color = Color.white; }
@@ -454,7 +459,8 @@ namespace HandTrackingProject.Burger
       Fill(Grow(rect, 3f), Accent, 22);
       Fill(rect, Ink, 20);
 
-      Label(new Rect(rect.x, rect.y + 12f, rect.width, 50f), "GAME OVER", _over, Bad);
+      Label(new Rect(rect.x, rect.y + 12f, rect.width, 50f), _orders.DayFinished ? "DAY COMPLETE" : "GAME OVER",
+        _over, _orders.DayFinished ? Good : Bad);
       Label(new Rect(rect.x, rect.y + 72f, rect.width, 36f), _finalScoreText, _headline, Color.white);
       Label(new Rect(rect.x, rect.y + 112f, rect.width, 32f), _bestText, _mid,
         _orders.IsNewBest ? new Color(1f, 0.85f, 0.2f) : Color.white);

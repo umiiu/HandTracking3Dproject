@@ -1,3 +1,4 @@
+
 using System.Collections.Generic;
 using HandTrackingProject.Gestures;
 using HandTrackingProject.Interaction;
@@ -7,14 +8,6 @@ using UnityEngine.Serialization;
 
 namespace HandTrackingProject.Burger
 {
-  // Dung can bep food truck nhin nghieng xuong ban khi bam Play: camera, ban, san, 6 khay nguyen lieu, dia, chuong, bep nuong.
-  // Khong gian truck ben ngoai (tuong, cua so, mai che, duong, cay...) do FoodTruckEnvironment dung.
-  // Co the gan model 3D (khay, hop burger, chuong...) va texture be mat (tuong, ban, ...). De trong = khoi mau tam.
-  // Dat tren cung GameObject voi LandmarkProcessor, GestureDetector, OrderManager, GameHUD.
-  // Toa do: mat ban la y = 0; x sang phai; z ra xa camera.
-  //
-  // Camera TU CAN KHUNG: tinh khoang cach va do cao sao cho thay du (dia, chuong, hang hop, mep tren bang hieu,
-  // dau khach hang) voi moi ti le man hinh (16:9, 20:9...). Tu tinh lai khi doi ti le man hinh hoac khi sua so trong Inspector.
   public class BurgerSceneBuilder : MonoBehaviour
   {
     [Tooltip("Keo DebugMat (Assets/_Project/Materials) vao day, neu khong ban build se bi mau hong.")]
@@ -111,38 +104,58 @@ namespace HandTrackingProject.Burger
     [Header("Model canh ben ngoai (de trong = khoi mau tam)")]
     [SerializeField] private EnvironmentModels _environmentModels = new EnvironmentModels();
 
-    private const float FloorY = -0.8f;         // mat san (day mat ban)
-    private const float CounterBackZ = -5f;     // mep ban phia nguoi choi
-    private const float BinFloor = 0.1f;        // mat tren day khay
-    private const int FitPointCount = 8;        // 4 diem moi ben x 2 ben
-    private const float FitSideMargin = 0.5f;   // le ben ngoai hang hop / chuong khi can khung
+    private const float FloorY = -0.8f;
+    private const float CounterBackZ = -5f;
+    private const float BinFloor = 0.1f;
+    private const int FitPointCount = 8;
+    private const float FitSideMargin = 0.5f;
 
     private struct Recipe
     {
       public IngredientType Type;
       public float Thickness;
       public Color Color;
+
       public Recipe(IngredientType type, float thickness, Color color)
       {
-        Type = type; Thickness = thickness; Color = color;
+        Type = type;
+        Thickness = thickness;
+        Color = color;
       }
     }
 
-    // Thu tu tu TRAI sang PHAI tren hang hop
     private static readonly Recipe[] Bins =
     {
       new Recipe(IngredientType.BottomBun, 0.16f, new Color(0.87f, 0.62f, 0.28f)),
-      new Recipe(IngredientType.Patty,     0.13f, new Color(0.33f, 0.16f, 0.08f)),
-      new Recipe(IngredientType.Cheese,    0.08f, new Color(1.00f, 0.80f, 0.10f)),
-      new Recipe(IngredientType.Lettuce,   0.06f, new Color(0.30f, 0.75f, 0.20f)),
-      new Recipe(IngredientType.Tomato,    0.06f, new Color(0.85f, 0.15f, 0.10f)),
-      new Recipe(IngredientType.TopBun,    0.18f, new Color(0.95f, 0.70f, 0.32f)),
+      new Recipe(IngredientType.Patty, 0.13f, new Color(0.33f, 0.16f, 0.08f)),
+      new Recipe(IngredientType.Cheese, 0.08f, new Color(1.00f, 0.80f, 0.10f)),
+      new Recipe(IngredientType.Lettuce, 0.06f, new Color(0.30f, 0.75f, 0.20f)),
+      new Recipe(IngredientType.Tomato, 0.06f, new Color(0.85f, 0.15f, 0.10f)),
+      new Recipe(IngredientType.TopBun, 0.18f, new Color(0.95f, 0.70f, 0.32f)),
     };
 
-    // Khong gian truck ben ngoai; cac he thong khach hang o buoc sau se lay slot / khay phuc vu tu day
     public FoodTruckEnvironment TruckEnvironment { get; private set; }
 
-    // Du lieu can khung camera: cap phat mot lan, dung lai moi lan tinh
+    // Danh sach prefab khach hang de StreetLife su dung lam model nguoi di duong.
+    public GameObject[] CustomerPrefabs
+    {
+      get
+      {
+        var list = new List<GameObject>();
+
+        if (_customerModels == null)
+          return list.ToArray();
+
+        foreach (var slot in _customerModels)
+        {
+          if (Has(slot))
+            list.Add(slot.Prefab);
+        }
+
+        return list.ToArray();
+      }
+    }
+
     private Camera _camera;
     private Vector3[] _fitPoints;
     private Vector3[] _fitLocal;
@@ -156,6 +169,7 @@ namespace HandTrackingProject.Burger
         Debug.LogError("BurgerSceneBuilder needs LandmarkProcessor on the same GameObject.");
         return;
       }
+
       if (_material == null)
       {
         Debug.LogError("BurgerSceneBuilder: Material is not assigned.");
@@ -184,22 +198,29 @@ namespace HandTrackingProject.Burger
       CreateCustomers();
       CreateTrash();
 
-      // Vong bao cho tha + o camera nho o goc
-      if (GetComponent<DropIndicator>() == null) gameObject.AddComponent<DropIndicator>();
-      if (GetComponent<CameraPreviewHUD>() == null) gameObject.AddComponent<CameraPreviewHUD>();
-      if (GetComponent<BinLabelsHUD>() == null) gameObject.AddComponent<BinLabelsHUD>().SetFont(_signFont);
+      if (GetComponent<DropIndicator>() == null)
+        gameObject.AddComponent<DropIndicator>();
 
-      // Banner loi camera (RETRY / OPEN SETTINGS) va nhac nen: tu them neu scene chua gan tay
+      if (GetComponent<CameraPreviewHUD>() == null)
+        gameObject.AddComponent<CameraPreviewHUD>();
+
+      if (GetComponent<BinLabelsHUD>() == null)
+        gameObject.AddComponent<BinLabelsHUD>().SetFont(_signFont);
+
       if (GetComponent<CameraStatusBanner>() == null)
         gameObject.AddComponent<CameraStatusBanner>().SetFont(_signFont);
-      if (GetComponent<GameMusic>() == null) gameObject.AddComponent<GameMusic>();
 
-      // Level + phan thuong (coins, banner len level, tong ket cuoi van)
+      if (GetComponent<GameMusic>() == null)
+        gameObject.AddComponent<GameMusic>();
+
       if (GetComponent<RewardSystem>() == null)
         gameObject.AddComponent<RewardSystem>().SetFont(_signFont);
+
+      // Tu dong them chu ky ngay dem neu scene chua co component.
+      if (GetComponent<DayNightCycle>() == null)
+        gameObject.AddComponent<DayNightCycle>();
     }
 
-    // Thung rac: chi co hinh, KHONG co va cham (TrashBin tu kiem tra vat nao roi vao)
     private void CreateTrash()
     {
       var root = new GameObject("TrashBin");
@@ -207,18 +228,19 @@ namespace HandTrackingProject.Burger
 
       var w = _trashWidth;
       const float height = 0.5f;
-      // Hinh tru cua Unity cao 2 don vi, nen scale Y = nua chieu cao
+
       Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, height * 0.5f, 0f),
         new Vector3(w, height * 0.5f, w), new Color(0.33f, 0.58f, 0.36f)).name = "Body";
+
       Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, height + 0.015f, 0f),
         new Vector3(w * 1.08f, 0.03f, w * 1.08f), new Color(0.22f, 0.4f, 0.25f)).name = "Rim";
+
       Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, height + 0.05f, 0f),
         new Vector3(w * 0.88f, 0.01f, w * 0.88f), new Color(0.07f, 0.08f, 0.07f)).name = "Hole";
 
       root.AddComponent<TrashBin>().Configure(GetComponent<OrderManager>(), w * 0.6f, height);
     }
 
-    // Khach hang: can OrderManager de biet khi nao bat dau / ket thuc don
     private void CreateCustomers()
     {
       var orders = GetComponent<OrderManager>();
@@ -226,81 +248,92 @@ namespace HandTrackingProject.Burger
 
       var queue = GetComponent<CustomerQueueManager>();
       if (queue == null) queue = gameObject.AddComponent<CustomerQueueManager>();
+
       queue.Initialize(TruckEnvironment, orders, _customerModels, ModelFor);
     }
 
-    // Tinh lai camera khi doi ti le man hinh (xoay dien thoai, doi cua so) hoac khi sua so trong Inspector luc Play
     private void Update()
     {
       if (_camera == null || _fitPoints == null) return;
-      if (Mathf.Abs(_camera.aspect - _fittedAspect) > 0.005f) FitCamera();
+      if (Mathf.Abs(_camera.aspect - _fittedAspect) > 0.005f)
+        FitCamera();
     }
 
     private void OnValidate()
     {
-      _fittedAspect = -1f; // bao Update tinh lai camera o frame sau
+      _fittedAspect = -1f;
       if (_fitPoints != null) BuildFitPoints();
     }
 
-    // Cac diem BAT BUOC phai nam trong khung hinh: mep truoc dia, goc hang hop, mep tren cua so + bang hieu, dau khach hang.
     private void BuildFitPoints()
     {
       var binsHalfWidth = Bins.Length * _binPitch * 0.5f;
       var halfWidth = Mathf.Max(binsHalfWidth, _bellPosition.x + _bellWidth) + FitSideMargin;
-      var boardFrontZ = _plateZ - _plateSize * 0.5f - 0.15f; // mep truoc cua dia
+      var boardFrontZ = _plateZ - _plateSize * 0.5f - 0.15f;
       var binBackZ = _binRowPositionZ + _binDepth * 0.5f + 0.1f;
 
-      // Cap phat (hoac cap phat lai neu sai kich thuoc, vd sau khi sua code luc dang Play)
-      if (_fitPoints == null || _fitPoints.Length != FitPointCount || _fitLocal == null || _fitLocal.Length != FitPointCount)
+      if (_fitPoints == null || _fitPoints.Length != FitPointCount ||
+          _fitLocal == null || _fitLocal.Length != FitPointCount)
       {
         _fitPoints = new Vector3[FitPointCount];
         _fitLocal = new Vector3[FitPointCount];
       }
+
       var index = 0;
+
       for (var side = -1; side <= 1; side += 2)
       {
         _fitPoints[index++] = new Vector3(side * halfWidth, 0f, boardFrontZ);
         _fitPoints[index++] = new Vector3(side * halfWidth, 0.7f, binBackZ);
         _fitPoints[index++] = new Vector3(side * halfWidth, _viewTopHeight, FoodTruckEnvironment.WallZ);
-        // Dau khach hang o hai dau hang cho: khach luon nam trong khung o moi ti le man hinh
-        _fitPoints[index++] = new Vector3(side * FoodTruckEnvironment.QueueHalfSpan,
-          FoodTruckEnvironment.CustomerHeadY, FoodTruckEnvironment.CustomerZ);
+        _fitPoints[index++] = new Vector3(
+          side * FoodTruckEnvironment.QueueHalfSpan,
+          FoodTruckEnvironment.CustomerHeadY,
+          FoodTruckEnvironment.CustomerZ);
       }
     }
 
-    // Tim khoang cach nho nhat sao cho moi diem nam trong khung, roi dat camera.
-    // Camera nhin theo huong pitch co dinh, doi xung quanh tam cac diem; do cao dieu chinh bang _framePlacement.
     private void FitCamera()
     {
       if (_camera == null || _fitPoints == null) return;
+
       _fittedAspect = _camera.aspect;
 
       var aspect = Mathf.Max(_camera.aspect, 0.5f);
       var tanHalf = Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
       var rotation = Quaternion.Euler(_cameraPitch, 0f, 0f);
+
       var right = rotation * Vector3.right;
       var up = rotation * Vector3.up;
       var forward = rotation * Vector3.forward;
 
       var pivot = Vector3.zero;
-      for (var i = 0; i < _fitPoints.Length; i++) pivot += _fitPoints[i];
+
+      for (var i = 0; i < _fitPoints.Length; i++)
+        pivot += _fitPoints[i];
+
       pivot /= _fitPoints.Length;
 
-      // Toa do cac diem trong he truc cua camera, goc tai tam
       for (var i = 0; i < _fitPoints.Length; i++)
       {
         var v = _fitPoints[i] - pivot;
-        _fitLocal[i] = new Vector3(Vector3.Dot(v, right), Vector3.Dot(v, up), Vector3.Dot(v, forward));
+        _fitLocal[i] = new Vector3(
+          Vector3.Dot(v, right),
+          Vector3.Dot(v, up),
+          Vector3.Dot(v, forward));
       }
 
-      // Tim kiem nhi phan: d cang lon cang de vua khung
       var low = 1f;
       var high = 200f;
+
       for (var iteration = 0; iteration < 40; iteration++)
       {
         var mid = (low + high) * 0.5f;
-        if (TryFit(mid, tanHalf, aspect, out _)) high = mid;
-        else low = mid;
+
+        if (TryFit(mid, tanHalf, aspect, out _))
+          high = mid;
+        else
+          low = mid;
       }
 
       if (!TryFit(high, tanHalf, aspect, out var shift))
@@ -313,10 +346,10 @@ namespace HandTrackingProject.Burger
       _camera.transform.position = pivot + up * shift - forward * high;
     }
 
-    // Voi khoang cach d: co ton tai do dich doc (shift) de moi diem nam trong khung khong?
     private bool TryFit(float distance, float tanHalf, float aspect, out float shift)
     {
       shift = 0f;
+
       var lower = float.NegativeInfinity;
       var upper = float.PositiveInfinity;
 
@@ -324,7 +357,8 @@ namespace HandTrackingProject.Burger
       {
         var p = _fitLocal[i];
         var depth = p.z + distance;
-        if (depth < 0.5f) return false; // diem nam sau lung / sat camera
+
+        if (depth < 0.5f) return false;
         if (Mathf.Abs(p.x) > _fitHorizontal * depth * tanHalf * aspect) return false;
 
         lower = Mathf.Max(lower, p.y - tanHalf * _fitTopEdge * depth);
@@ -332,16 +366,17 @@ namespace HandTrackingProject.Burger
       }
 
       if (lower > upper) return false;
+
       shift = Mathf.Lerp(lower, upper, _framePlacement);
       return true;
     }
 
-    // Anh nang ban ngay: huong nghieng + mau am nhe. Khong them den realtime nao.
     private static void SetupLight()
     {
       foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None))
       {
         if (light.type != LightType.Directional) continue;
+
         light.transform.rotation = Quaternion.Euler(55f, -25f, 0f);
         light.color = new Color(1f, 0.95f, 0.84f);
         light.shadowStrength = 0.55f;
@@ -349,27 +384,35 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    // San + mat ban (co va cham) la cua bep; phan con lai cua food truck do FoodTruckEnvironment dung.
     private void BuildKitchen()
     {
-      // Co texture thi dung texture (kich thuoc be mat = kich thuoc mat nhin thay), khong thi dung mau tron
-      // San nam duoi mat ban, hai ben ban se lo gach san. San co va cham de vat roi khong roi mai.
-      var floorDepth = FoodTruckEnvironment.WallZ + 11.6f;                  // tu z = -11.6 den tuong truoc
-      // Mat ban phai phu het be ngang man hinh: trong xe khong nhin thay san hai ben
+      var floorDepth = FoodTruckEnvironment.WallZ + 11.6f;
       var counterWidth = Mathf.Max(_counterWidth, FoodTruckEnvironment.InteriorWidth);
-      Box("Floor", new Vector3(0f, FloorY - 0.05f, FoodTruckEnvironment.WallZ - floorDepth * 0.5f), new Vector3(60f, 0.1f, floorDepth), new Color(0.75f, 0.55f, 0.4f), true,
-        PrimitiveType.Cube, _floorSurface.CreateMaterial(_material, 60f, floorDepth));
+
+      Box("Floor",
+        new Vector3(0f, FloorY - 0.05f, FoodTruckEnvironment.WallZ - floorDepth * 0.5f),
+        new Vector3(60f, 0.1f, floorDepth),
+        new Color(0.75f, 0.55f, 0.4f),
+        true,
+        PrimitiveType.Cube,
+        _floorSurface.CreateMaterial(_material, 60f, floorDepth));
+
       var halfWidth = counterWidth * 0.5f;
-      var counterFrontZ = FoodTruckEnvironment.WallZ - 0.1f;               // ban dung sat mat trong cua tuong
+      var counterFrontZ = FoodTruckEnvironment.WallZ - 0.1f;
+
       if (Has(_grillModel))
       {
-        // Co model vi nuong BBQ: khoet mot khe (tu mep ban phia nguoi choi toi GrillGapBackZ) de vi dung duoi san.
-        // Dai ban phia sau khe van lien nhau cho khay nguyen lieu va may tinh tien.
         var gapLeft = FoodTruckEnvironment.GrillX - FoodTruckEnvironment.GrillGapWidth * 0.5f;
         var gapRight = FoodTruckEnvironment.GrillX + FoodTruckEnvironment.GrillGapWidth * 0.5f;
-        CounterPiece("CounterBack", -halfWidth, halfWidth, FoodTruckEnvironment.GrillGapBackZ, counterFrontZ);
-        CounterPiece("CounterFrontLeft", -halfWidth, gapLeft, CounterBackZ, FoodTruckEnvironment.GrillGapBackZ);
-        CounterPiece("CounterFrontRight", gapRight, halfWidth, CounterBackZ, FoodTruckEnvironment.GrillGapBackZ);
+
+        CounterPiece("CounterBack", -halfWidth, halfWidth,
+          FoodTruckEnvironment.GrillGapBackZ, counterFrontZ);
+
+        CounterPiece("CounterFrontLeft", -halfWidth, gapLeft,
+          CounterBackZ, FoodTruckEnvironment.GrillGapBackZ);
+
+        CounterPiece("CounterFrontRight", gapRight, halfWidth,
+          CounterBackZ, FoodTruckEnvironment.GrillGapBackZ);
       }
       else
       {
@@ -378,20 +421,35 @@ namespace HandTrackingProject.Burger
 
       var environment = new GameObject("FoodTruckEnvironment");
       TruckEnvironment = environment.AddComponent<FoodTruckEnvironment>();
-      TruckEnvironment.Build(_material, _signFont, _wallSurface, _plateZ, _plateSize, _environmentModels, Has(_grillModel));
+
+      TruckEnvironment.Build(
+        _material,
+        _signFont,
+        _wallSurface,
+        _plateZ,
+        _plateSize,
+        _environmentModels,
+        Has(_grillModel));
     }
 
-    // Mot manh mat ban (hop co va cham, mat tren y = 0) tu x0..x1, z0..z1, texture tinh theo kich thuoc manh
     private void CounterPiece(string pieceName, float x0, float x1, float z0, float z1)
     {
       var width = x1 - x0;
       var depth = z1 - z0;
-      Box(pieceName, new Vector3((x0 + x1) * 0.5f, -0.4f, (z0 + z1) * 0.5f), new Vector3(width, 0.8f, depth),
-        new Color(0.66f, 0.68f, 0.72f), true, PrimitiveType.Cube,
+
+      Box(pieceName,
+        new Vector3((x0 + x1) * 0.5f, -0.4f, (z0 + z1) * 0.5f),
+        new Vector3(width, 0.8f, depth),
+        new Color(0.66f, 0.68f, 0.72f),
+        true,
+        PrimitiveType.Cube,
         _counterSurface.CreateMaterial(_material, width, depth));
     }
 
-    private static bool Has(ModelSlot slot) => slot != null && slot.HasModel;
+    private static bool Has(ModelSlot slot)
+    {
+      return slot != null && slot.HasModel;
+    }
 
     private ModelSlot ModelFor(IngredientType type)
     {
@@ -406,14 +464,15 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    // Cai dia nam thang tren mat ban (khong con thot)
     private void CreatePlate()
     {
       GameObject plate = null;
+
       if (Has(_plateModel))
       {
         var root = new GameObject("Plate");
         var visual = ModelFit.Fit(_plateModel, root.transform, _plateSize, out var size);
+
         if (visual != null)
         {
           root.transform.position = new Vector3(0f, size.y * 0.5f, _plateZ);
@@ -428,78 +487,117 @@ namespace HandTrackingProject.Burger
 
       if (plate == null)
       {
-        plate = Box("Plate", new Vector3(0f, 0.05f, _plateZ),
-          new Vector3(_plateSize, 0.1f, _plateSize), Color.white, true);
+        plate = Box("Plate",
+          new Vector3(0f, 0.05f, _plateZ),
+          new Vector3(_plateSize, 0.1f, _plateSize),
+          Color.white,
+          true);
       }
+
       plate.AddComponent<BurgerPlate>();
     }
 
-    // Hop burger dat canh dia, chi de trang tri (khong va cham)
     private void CreateBurgerBox()
     {
       if (!Has(_burgerBoxModel)) return;
 
       var root = new GameObject("BurgerBox");
       var visual = ModelFit.Fit(_burgerBoxModel, root.transform, _burgerBoxWidth, out var size);
+
       if (visual == null)
       {
         Destroy(root);
         return;
       }
-      root.transform.position = new Vector3(_burgerBoxPosition.x, size.y * 0.5f, _burgerBoxPosition.y);
+
+      root.transform.position = new Vector3(
+        _burgerBoxPosition.x,
+        size.y * 0.5f,
+        _burgerBoxPosition.y);
     }
 
-    // Mot khay nguyen lieu: day co va cham (vat nam o day); thanh khay la model 3D, hoac khoi inox neu chua gan model.
     private void CreateBin(Recipe recipe, float x)
     {
       var width = _binPitch - 0.12f;
       var steel = new Color(0.14f, 0.15f, 0.18f);
       var z = _binRowPositionZ;
 
-      var floor = Box("BinFloor " + recipe.Type, new Vector3(x, BinFloor * 0.5f, z), new Vector3(width, BinFloor, _binDepth), steel, true);
+      var floor = Box("BinFloor " + recipe.Type,
+        new Vector3(x, BinFloor * 0.5f, z),
+        new Vector3(width, BinFloor, _binDepth),
+        steel,
+        true);
+
       if (CreateTrayModel(x, z))
       {
-        floor.GetComponent<Renderer>().enabled = false; // model khay da co day, chi giu lai va cham
+        floor.GetComponent<Renderer>().enabled = false;
       }
       else
       {
-        Box("BinBack", new Vector3(x, BinFloor + 0.275f, z + _binDepth * 0.5f), new Vector3(width, 0.55f, 0.06f), steel, false);
-        Box("BinFront", new Vector3(x, BinFloor + 0.14f, z - _binDepth * 0.5f), new Vector3(width, 0.28f, 0.06f), steel, false);
-        Box("BinLeft", new Vector3(x - width * 0.5f, BinFloor + 0.275f, z), new Vector3(0.06f, 0.55f, _binDepth), steel, false);
-        Box("BinRight", new Vector3(x + width * 0.5f, BinFloor + 0.275f, z), new Vector3(0.06f, 0.55f, _binDepth), steel, false);
+        Box("BinBack",
+          new Vector3(x, BinFloor + 0.275f, z + _binDepth * 0.5f),
+          new Vector3(width, 0.55f, 0.06f), steel, false);
+
+        Box("BinFront",
+          new Vector3(x, BinFloor + 0.14f, z - _binDepth * 0.5f),
+          new Vector3(width, 0.28f, 0.06f), steel, false);
+
+        Box("BinLeft",
+          new Vector3(x - width * 0.5f, BinFloor + 0.275f, z),
+          new Vector3(0.06f, 0.55f, _binDepth), steel, false);
+
+        Box("BinRight",
+          new Vector3(x + width * 0.5f, BinFloor + 0.275f, z),
+          new Vector3(0.06f, 0.55f, _binDepth), steel, false);
       }
 
       var go = new GameObject("Spawner " + recipe.Type);
-      go.transform.position = new Vector3(x, BinFloor + recipe.Thickness * 0.5f + 0.05f, z);
+      go.transform.position = new Vector3(
+        x,
+        BinFloor + recipe.Thickness * 0.5f + 0.05f,
+        z);
 
       var spawner = go.AddComponent<IngredientSpawner>();
-      spawner.Configure(recipe.Type, _material, recipe.Color,
-        new Vector3(_itemWidth, recipe.Thickness, _itemWidth), ModelFor(recipe.Type), BinFloor);
+
+      spawner.Configure(
+        recipe.Type,
+        _material,
+        recipe.Color,
+        new Vector3(_itemWidth, recipe.Thickness, _itemWidth),
+        ModelFor(recipe.Type),
+        BinFloor);
     }
 
-    // Khay model 3D: vua be ngang khay, keo gian cho vua be sau, ha xuong de mat day trong khay ngang BinFloor
     private bool CreateTrayModel(float x, float z)
     {
       if (!Has(_trayModel)) return false;
 
       var root = new GameObject("Tray");
       var visual = ModelFit.Fit(_trayModel, root.transform, _binPitch - 0.06f, out var size);
+
       if (visual == null)
       {
         Destroy(root);
         return false;
       }
 
-      // Chi keo gian theo truc z (xa/gan). Model chi xoay boi goc 90 do nen khong bi meo.
-      root.transform.localScale = new Vector3(1f, 1f, _binDepth / Mathf.Max(size.z, 0.01f));
-      root.transform.position = new Vector3(x, BinFloor + size.y * (0.5f - _trayFloorFraction), z);
+      root.transform.localScale = new Vector3(
+        1f,
+        1f,
+        _binDepth / Mathf.Max(size.z, 0.01f));
+
+      root.transform.position = new Vector3(
+        x,
+        BinFloor + size.y * (0.5f - _trayFloorFraction),
+        z);
+
       return true;
     }
 
-    // Cai chuong tren ban: cham tay vao la giao (hoac choi lai khi het mang)
     private void CreateBell(LandmarkProcessor processor, PlayField field)
     {
       var gestures = GetComponent<GestureDetector>();
+
       if (gestures == null)
       {
         Debug.LogError("BurgerSceneBuilder: GestureDetector not found on the same GameObject. Bell not created.");
@@ -507,200 +605,301 @@ namespace HandTrackingProject.Burger
       }
 
       var root = new GameObject("Bell");
-      root.transform.position = new Vector3(_bellPosition.x, _bellWidth * 0.4f, _bellPosition.y);
+      root.transform.position = new Vector3(
+        _bellPosition.x,
+        _bellWidth * 0.4f,
+        _bellPosition.y);
 
       var normal = new Color(1f, 0.78f, 0.15f);
       var hover = new Color(1f, 0.95f, 0.5f);
       var tint = new List<Renderer>();
 
-      var visual = Has(_bellModel) ? ModelFit.Fit(_bellModel, root.transform, _bellWidth, out _) : null;
+      var visual = Has(_bellModel)
+        ? ModelFit.Fit(_bellModel, root.transform, _bellWidth, out _)
+        : null;
+
       if (visual == null)
       {
         visual = new GameObject("Visual").transform;
         visual.SetParent(root.transform, false);
         visual.localScale = Vector3.one * _bellWidth;
-        tint.Add(Part(PrimitiveType.Sphere, visual, new Vector3(0f, 0.05f, 0f), new Vector3(0.8f, 0.55f, 0.8f), normal));
-        tint.Add(Part(PrimitiveType.Sphere, visual, new Vector3(0f, 0.38f, 0f), Vector3.one * 0.16f, normal));
-        Part(PrimitiveType.Cylinder, visual, new Vector3(0f, -0.2f, 0f), new Vector3(1f, 0.04f, 1f),
+
+        tint.Add(Part(PrimitiveType.Sphere, visual,
+          new Vector3(0f, 0.05f, 0f),
+          new Vector3(0.8f, 0.55f, 0.8f),
+          normal));
+
+        tint.Add(Part(PrimitiveType.Sphere, visual,
+          new Vector3(0f, 0.38f, 0f),
+          Vector3.one * 0.16f,
+          normal));
+
+        Part(PrimitiveType.Cylinder, visual,
+          new Vector3(0f, -0.2f, 0f),
+          new Vector3(1f, 0.04f, 1f),
           new Color(0.45f, 0.28f, 0.12f));
       }
 
-      // Khu vuc phuc vu: bang tron dat duoi chuong (chi de trang tri, khong va cham, khong thuoc "visual"
-      // nen khong bi phong to khi tay re vao).
-      var pad = Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, -_bellWidth * 0.4f + 0.01f, 0f),
-        new Vector3(_bellWidth * 2.2f, 0.01f, _bellWidth * 2.2f), new Color(0.85f, 0.2f, 0.15f));
+      var pad = Part(PrimitiveType.Cylinder, root.transform,
+        new Vector3(0f, -_bellWidth * 0.4f + 0.01f, 0f),
+        new Vector3(_bellWidth * 2.2f, 0.01f, _bellWidth * 2.2f),
+        new Color(0.85f, 0.2f, 0.15f));
+
       pad.name = "ServingPad";
-      Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, -_bellWidth * 0.4f + 0.02f, 0f),
-        new Vector3(_bellWidth * 1.7f, 0.01f, _bellWidth * 1.7f), new Color(1f, 0.85f, 0.3f)).name = "ServingPadInner";
+
+      Part(PrimitiveType.Cylinder, root.transform,
+        new Vector3(0f, -_bellWidth * 0.4f + 0.02f, 0f),
+        new Vector3(_bellWidth * 1.7f, 0.01f, _bellWidth * 1.7f),
+        new Color(1f, 0.85f, 0.3f)).name = "ServingPadInner";
 
       var button = root.AddComponent<TouchButton>();
       button.Initialize(processor, gestures, field, visual, tint.ToArray(), normal, hover);
 
       var orders = GetComponent<OrderManager>();
-      // Am thanh dang ky TRUOC OrderManager de tieng chuong keu truoc tieng ket qua
+
       if (orders != null)
       {
         var audio = GetComponent<GameAudio>();
-        if (audio == null) audio = gameObject.AddComponent<GameAudio>();
+
+        if (audio == null)
+          audio = gameObject.AddComponent<GameAudio>();
+
         audio.Initialize(orders, button);
       }
 
-      if (orders != null) button.Pressed += orders.OnBellPressed;
-      else Debug.LogWarning("BurgerSceneBuilder: OrderManager not found on this GameObject. The bell will do nothing.");
+      if (orders != null)
+        button.Pressed += orders.OnBellPressed;
+      else
+        Debug.LogWarning("BurgerSceneBuilder: OrderManager not found on this GameObject. The bell will do nothing.");
 
       var hud = GetComponent<GameHUD>();
-      if (hud != null) hud.SetBell(button, processor.ViewCamera);
+
+      if (hud != null)
+        hud.SetBell(button, processor.ViewCamera);
     }
 
-    // Bep nuong: vung "nuong" (GrillStation) dat tren mat vi.
-    //  - Co model BBQ: model dung trong khe tren ban, mat vi nho len _grillTopHeight, 1 o dat thit.
-    //  - Chua co model: vi hop cu do FoodTruckEnvironment dung, 2 o dat thit.
     private void CreateGrill(LandmarkProcessor processor)
     {
       var go = new GameObject("GrillStation");
 
       if (!Has(_grillModel))
       {
-        go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FoodTruckEnvironment.GrillTopY,
+        go.transform.position = new Vector3(
+          FoodTruckEnvironment.GrillX,
+          FoodTruckEnvironment.GrillTopY,
           FoodTruckEnvironment.GrillZ);
-        go.AddComponent<GrillStation>().Configure(processor.ViewCamera,
-          new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth), _signFont,
-          2, 0.8f, _material);
+
+        go.AddComponent<GrillStation>().Configure(
+          processor.ViewCamera,
+          new Vector2(FoodTruckEnvironment.GrillWidth, FoodTruckEnvironment.GrillDepth),
+          _signFont,
+          2,
+          0.8f,
+          _material);
+
         return;
       }
 
       float grateY;
       float bowlDiameter;
+
       if (!BuildGrillModel(out grateY, out bowlDiameter))
       {
-        // Model loi (khong co mesh): thay bang tru dac cho van choi duoc
         Debug.LogError("BurgerSceneBuilder: Grill Model has no visible mesh, using a plain cylinder instead.");
+
         grateY = _grillTopHeight;
         bowlDiameter = 1.1f;
+
         var height = grateY - FloorY;
-        Box("GrillFallback", new Vector3(FoodTruckEnvironment.GrillX, FloorY + height * 0.5f, FoodTruckEnvironment.GrillZ),
-          new Vector3(bowlDiameter, height * 0.5f, bowlDiameter), new Color(0.85f, 0.2f, 0.17f), true, PrimitiveType.Cylinder);
+
+        Box("GrillFallback",
+          new Vector3(
+            FoodTruckEnvironment.GrillX,
+            FloorY + height * 0.5f,
+            FoodTruckEnvironment.GrillZ),
+          new Vector3(bowlDiameter, height * 0.5f, bowlDiameter),
+          new Color(0.85f, 0.2f, 0.17f),
+          true,
+          PrimitiveType.Cylinder);
       }
 
-      go.transform.position = new Vector3(FoodTruckEnvironment.GrillX, grateY, FoodTruckEnvironment.GrillZ);
+      go.transform.position = new Vector3(
+        FoodTruckEnvironment.GrillX,
+        grateY,
+        FoodTruckEnvironment.GrillZ);
 
-      // Vung hut to hon mat vi mot chut (tha lech van "dinh"); vong tron nho hon mat luoi de nam gon tren luoi
       var station = go.AddComponent<GrillStation>();
-      station.Configure(processor.ViewCamera, new Vector2(bowlDiameter * 1.15f, bowlDiameter * 1.15f), _signFont,
-        1, bowlDiameter * 0.78f, _material);
 
-      // Nguyen lieu roi xuong khe canh vi nuong thi bi huy, khay tu sinh cai moi
+      station.Configure(
+        processor.ViewCamera,
+        new Vector2(bowlDiameter * 1.15f, bowlDiameter * 1.15f),
+        _signFont,
+        1,
+        bowlDiameter * 0.78f,
+        _material);
+
       var halfGapWidth = FoodTruckEnvironment.GrillGapWidth * 0.5f - 0.02f;
       var zMin = CounterBackZ - 0.5f;
       var zMax = FoodTruckEnvironment.GrillGapBackZ;
+
       station.SetCatchZone(
-        new Vector3(FoodTruckEnvironment.GrillX, (FloorY - 0.05f - 0.05f) * 0.5f, (zMin + zMax) * 0.5f),
-        new Vector3(halfGapWidth, (-0.05f - (FloorY - 0.05f)) * 0.5f, (zMax - zMin) * 0.5f));
+        new Vector3(
+          FoodTruckEnvironment.GrillX,
+          (FloorY - 0.05f - 0.05f) * 0.5f,
+          (zMin + zMax) * 0.5f),
+        new Vector3(
+          halfGapWidth,
+          (-0.05f - (FloorY - 0.05f)) * 0.5f,
+          (zMax - zMin) * 0.5f));
     }
 
-    // Dat model vi nuong BBQ vao khe tren ban. Model duoc phong to sao cho chan cham san (FloorY) va mat vi / vanh
-    // nam o _grillTopHeight. Tra ve do cao mat luoi nuong va duong kinh than vi (de GrillStation can o dat thit).
     private bool BuildGrillModel(out float grateY, out float bowlDiameter)
     {
       grateY = _grillTopHeight;
       bowlDiameter = 1.1f;
 
       var root = new GameObject("Grill");
-      root.transform.position = new Vector3(FoodTruckEnvironment.GrillX, FloorY, FoodTruckEnvironment.GrillZ);
+
+      root.transform.position = new Vector3(
+        FoodTruckEnvironment.GrillX,
+        FloorY,
+        FoodTruckEnvironment.GrillZ);
 
       var model = Instantiate(_grillModel.Prefab, root.transform, false).transform;
+
       model.localPosition = Vector3.zero;
-      model.localRotation = Quaternion.Euler(_grillModel.Rotation) * _grillModel.Prefab.transform.localRotation;
-      foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
+      model.localRotation = Quaternion.Euler(_grillModel.Rotation) *
+                            _grillModel.Prefab.transform.localRotation;
+
+      foreach (var c in model.GetComponentsInChildren<Collider>())
+        Destroy(c);
 
       Bounds bounds;
+
       if (!TryModelBounds(model, out bounds) || bounds.size.y < 1e-5f)
       {
         Destroy(root);
         return false;
       }
 
-      // Phong to: tu chan toi vanh = tu san (FloorY) toi _grillTopHeight
       model.localScale *= (_grillTopHeight - FloorY) / bounds.size.y;
       TryModelBounds(model, out bounds);
 
-      // Can tam vao giua khe, de chan cham san
-      model.position += new Vector3(root.transform.position.x - bounds.center.x, FloorY - bounds.min.y,
+      model.position += new Vector3(
+        root.transform.position.x - bounds.center.x,
+        FloorY - bounds.min.y,
         root.transform.position.z - bounds.center.z);
+
       TryModelBounds(model, out bounds);
 
-      // Duong kinh than vi = canh ngan cua hop bao (tay cam nho ra mot huong nen canh kia dai hon)
       bowlDiameter = Mathf.Min(bounds.size.x, bounds.size.z);
-      // Mat luoi nam sat vanh, thap hon dinh model (tay cam) mot chut
       grateY = bounds.max.y - 0.005f;
 
-      // Mat vi dac (hinh tru det, an): vat roi lech van nam duoc tren vi thay vi xuyen qua
       var disc = new GameObject("GrillTopCollider");
       disc.transform.SetParent(root.transform, false);
-      disc.transform.position = new Vector3(FoodTruckEnvironment.GrillX, grateY - 0.05f, FoodTruckEnvironment.GrillZ);
+
+      disc.transform.position = new Vector3(
+        FoodTruckEnvironment.GrillX,
+        grateY - 0.05f,
+        FoodTruckEnvironment.GrillZ);
+
       disc.transform.localScale = new Vector3(bowlDiameter, 0.05f, bowlDiameter);
+
       var primitive = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
       var cylinderMesh = primitive.GetComponent<MeshFilter>().sharedMesh;
       Destroy(primitive);
+
       var meshCollider = disc.AddComponent<MeshCollider>();
       meshCollider.sharedMesh = cylinderMesh;
       meshCollider.convex = true;
 
-      // Tham chiu nhiet duoi vi cho dep (khong va cham)
-      Box("GrillMat", new Vector3(FoodTruckEnvironment.GrillX, FloorY + 0.01f, FoodTruckEnvironment.GrillZ),
-        new Vector3(FoodTruckEnvironment.GrillGapWidth - 0.1f, 0.02f, bowlDiameter + 0.5f),
-        new Color(0.2f, 0.2f, 0.22f), false);
+      Box("GrillMat",
+        new Vector3(
+          FoodTruckEnvironment.GrillX,
+          FloorY + 0.01f,
+          FoodTruckEnvironment.GrillZ),
+        new Vector3(
+          FoodTruckEnvironment.GrillGapWidth - 0.1f,
+          0.02f,
+          bowlDiameter + 0.5f),
+        new Color(0.2f, 0.2f, 0.22f),
+        false);
+
       return true;
     }
 
     private static bool TryModelBounds(Transform model, out Bounds bounds)
     {
       var renderers = model.GetComponentsInChildren<Renderer>();
+
       bounds = new Bounds();
-      if (renderers.Length == 0) return false;
+
+      if (renderers.Length == 0)
+        return false;
+
       bounds = renderers[0].bounds;
-      for (var i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+
+      for (var i = 1; i < renderers.Length; i++)
+        bounds.Encapsulate(renderers[i].bounds);
+
       return true;
     }
 
-    private Renderer Part(PrimitiveType type, Transform parent, Vector3 localPosition, Vector3 localScale, Color color)
+    private Renderer Part(
+      PrimitiveType type,
+      Transform parent,
+      Vector3 localPosition,
+      Vector3 localScale,
+      Color color)
     {
       var part = GameObject.CreatePrimitive(type);
+
       part.transform.SetParent(parent, false);
       part.transform.localPosition = localPosition;
       part.transform.localScale = localScale;
+
       Destroy(part.GetComponent<Collider>());
 
       var partRenderer = part.GetComponent<Renderer>();
       partRenderer.sharedMaterial = _material;
       partRenderer.material.color = color;
+
       return partRenderer;
     }
 
-    // Hop/tru dat o toa do the gioi. solid = co va cham (do roi vao); trang tri thi khong va cham va khong do bong.
-    private GameObject Box(string boxName, Vector3 center, Vector3 size, Color color, bool solid,
-      PrimitiveType type = PrimitiveType.Cube, Material materialOverride = null)
+    private GameObject Box(
+      string boxName,
+      Vector3 center,
+      Vector3 size,
+      Color color,
+      bool solid,
+      PrimitiveType type = PrimitiveType.Cube,
+      Material materialOverride = null)
     {
       var box = GameObject.CreatePrimitive(type);
+
       box.name = boxName;
       box.transform.position = center;
       box.transform.localScale = size;
 
       var boxRenderer = box.GetComponent<Renderer>();
+
       if (materialOverride != null)
       {
-        boxRenderer.sharedMaterial = materialOverride; // vat lieu co texture, mau da nam trong vat lieu
+        boxRenderer.sharedMaterial = materialOverride;
       }
       else
       {
         boxRenderer.sharedMaterial = _material;
         boxRenderer.material.color = color;
       }
+
       if (!solid)
       {
         Destroy(box.GetComponent<Collider>());
         boxRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
       }
+
       return box;
     }
   }
