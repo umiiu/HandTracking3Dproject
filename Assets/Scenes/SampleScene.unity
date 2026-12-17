@@ -14,12 +14,12 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
-  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
-  m_FogMode: 3
+  m_Fog: 1
+  m_FogColor: {r: 0.7490196, g: 0.8509804, b: 0.93333334, a: 1}
+  m_FogMode: 1
   m_FogDensity: 0.01
-  m_LinearFogStart: 0
-  m_LinearFogEnd: 300
+  m_LinearFogStart: 12
+  m_LinearFogEnd: 32
   m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
@@ -507,6 +507,8 @@ GameObject:
   - component: {fileID: 1685177161}
   - component: {fileID: 1685177162}
   - component: {fileID: 1685177163}
+  - component: {fileID: 1685177164}
+  - component: {fileID: 1685177165}
   m_Layer: 0
   m_Name: HandTracking
   m_TagString: Untagged
@@ -984,6 +986,78 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _font: {fileID: 12800000, guid: 0ba7dc57ec59e784eadaee5da88003cd, type: 3}
+--- !u!114 &1685177164
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685177146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88db8664208eff3468d86a5facdd53ab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _enableCars: 1
+  _carsPerLane: 3
+  _nearLaneZ: 12.8
+  _farLaneZ: 15.3
+  _nearLaneSpeed: 6
+  _farLaneSpeed: 5
+  _carYawFix:
+  - 0
+  - 0
+  - 0
+  _enablePeople: 1
+  _peopleModels: []
+  _personHeight: 3.2
+  _peoplePerLane: 3
+  _walkLaneZ:
+  - 6.3
+  - 10.2
+  - 17.6
+  _walkLaneSpeed:
+  - 1.5
+  - -1.8
+  - 1.3
+  _personYawFix: 0
+  _enableLights: 1
+  _blinkSpeed: 3
+  _dimLevel: 0.3
+  _glow: 2.5
+  _bulbColors:
+  - {r: 1, g: 0.8, b: 0.3, a: 1}
+  - {r: 1, g: 0.3, b: 0.25, a: 1}
+  - {r: 0.4, g: 0.9, b: 0.4, a: 1}
+  - {r: 0.35, g: 0.65, b: 1, a: 1}
+--- !u!114 &1685177165
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685177146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4be4d0d618f12445b6fc5bfb89ee9dc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _blurBackground: 0
+  _blurOnMobile: 0
+  _blurStartBehind: 2.5
+  _blurFullBehind: 11
+  _blurAmount: 1
+  _darkenInterior: 1
+  _wallBrightness: 0.6
+  _counterBrightness: 0.82
+  _vignette: 0.32
+  _contactShadows: 1
+  _shadowStrength: 0.5
+  _shadowSize: 1.35
+  _staggerCustomers: 1
+  _frontX: -2.85
+  _backX: 3.15
+  _backOffset: 1.4
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
