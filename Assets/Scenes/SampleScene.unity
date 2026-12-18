@@ -914,11 +914,13 @@ MonoBehaviour:
   _ordersPerLevel: 2
   _baseTime: 15
   _timePerIngredient: 7
+  _timePerSide: 6
   _timeShrinkPerOrder: 0.04
   _minTimeScale: 0.5
   _threeStarTime: 0.4
   _twoStarTime: 0.15
   _pointsPerIngredient: 20
+  _pointsPerSide: 30
   _bonusPerSecondLeft: 2
   _streakBonus: 10
   _maxStreakSteps: 5
@@ -1071,7 +1073,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5950a95f9f0e5a4a9261b2b5f21ec7c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _daySeconds: 20
+  _daySeconds: 80
   _openHour: 8
   _closeHour: 21
   _screenTint: 1

@@ -3,17 +3,18 @@ using UnityEngine;
 
 namespace HandTrackingProject.Burger
 {
-  // VONG BAO CHO THA: khi dang cam do, ve mot vong tron o cho mon do se roi xuong.
-  //  - Trang: se roi xuong ban.  Xanh: dia / vi nuong se nhan.  Do: se vao thung rac.
+  // VONG BAO CHO THA: khi dang cam do, ve mot vong tron o cho mon do se roi xuong + duong noi tu mon xuong vong.
+  //  - Trang: se roi xuong ban.  Xanh: dia / vi nuong / may chien / may nuoc / khay phuc vu se nhan.  Do: thung rac.
   // Chi ve (IMGUI), khong dung vao vat ly hay luat choi. BurgerSceneBuilder tu them.
+  // MOI: hoi them cac IDropTarget (may chien, may nuoc, khay phuc vu), vong day + co nen + co duong noi cho de nhin.
   [DefaultExecutionOrder(350)]
   public class DropIndicator : MonoBehaviour
   {
     [Tooltip("Ban kinh vong khi tha xuong ban (don vi Unity).")]
     [SerializeField] private float _tableRadius = 0.5f;
-    [SerializeField] private Color _tableColor = new Color(1f, 1f, 1f, 0.75f);
-    [SerializeField] private Color _acceptColor = new Color(0.4f, 1f, 0.35f, 0.95f);
-    [SerializeField] private Color _trashColor = new Color(1f, 0.33f, 0.3f, 0.95f);
+    [SerializeField] private Color _tableColor = new Color(1f, 1f, 1f, 1f);
+    [SerializeField] private Color _acceptColor = new Color(0.35f, 1f, 0.4f, 1f);
+    [SerializeField] private Color _trashColor = new Color(1f, 0.3f, 0.28f, 1f);
 
     private const int TextureSize = 128;
 
@@ -27,6 +28,7 @@ namespace HandTrackingProject.Burger
     private readonly RaycastHit[] _hits = new RaycastHit[16];
     private readonly bool[] _show = new bool[2];
     private readonly Vector3[] _point = new Vector3[2];
+    private readonly Vector3[] _itemPoint = new Vector3[2];
     private readonly float[] _radius = new float[2];
     private readonly Color[] _color = new Color[2];
     private Camera _camera;
@@ -69,6 +71,7 @@ namespace HandTrackingProject.Burger
       var body = held.GetComponent<Collider>();
       if (body == null) return false;
       var bounds = body.bounds;
+      _itemPoint[i] = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
 
       if (_trash != null && _trash.WillCatch(bounds, out _point[i], out _radius[i]))
       {
@@ -84,6 +87,14 @@ namespace HandTrackingProject.Burger
       if (_plate != null && held.GetComponent<Ingredient>() != null &&
           _plate.WillCatch(bounds, out _point[i], out _radius[i]))
       {
+        _color[i] = _acceptColor;
+        return true;
+      }
+
+      // May chien, may nuoc, khay phuc vu...
+      for (var t = 0; t < DropTargets.All.Count; t++)
+      {
+        if (!DropTargets.All[t].WillCatch(held, bounds, out _point[i], out _radius[i])) continue;
         _color[i] = _acceptColor;
         return true;
       }
@@ -117,7 +128,7 @@ namespace HandTrackingProject.Burger
       GUI.depth = 10; // nam duoi cac bang HUD
 
       var saved = GUI.color;
-      var pulse = 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 6f);
+      var pulse = 1f + 0.07f * Mathf.Sin(Time.unscaledTime * 6f);
       for (var i = 0; i < 2; i++)
       {
         if (!_show[i]) continue;
@@ -135,13 +146,36 @@ namespace HandTrackingProject.Burger
         // GUI tinh Y tu tren xuong, man hinh tinh Y tu duoi len
         var top = Screen.height - Mathf.Max(far.y, near.y);
         var bottom = Screen.height - Mathf.Min(far.y, near.y);
+
+        // Duong noi tu mon dang cam xuong tam vong: nhin la biet se roi dau
+        var itemScreen = _camera.WorldToScreenPoint(_itemPoint[i]);
+        if (itemScreen.z > 0f)
+        {
+          var from = new Vector2(itemScreen.x, Screen.height - itemScreen.y);
+          var to = new Vector2(center.x, Screen.height - center.y);
+          Line(from, to, 3f, new Color(_color[i].r, _color[i].g, _color[i].b, 0.65f));
+        }
+
         GUI.color = _color[i];
         GUI.DrawTexture(Rect.MinMaxRect(left.x, top, right.x, bottom), _ring);
       }
       GUI.color = saved;
     }
 
-    // Anh vong tron trang: vien dam, ruot mo nhe. Tao bang code, khong can file anh.
+    private static void Line(Vector2 a, Vector2 b, float width, Color color)
+    {
+      var delta = b - a;
+      var length = delta.magnitude;
+      if (length < 2f) return;
+
+      var savedMatrix = GUI.matrix;
+      GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, a);
+      GUI.color = color;
+      GUI.DrawTexture(new Rect(a.x, a.y - width * 0.5f, length, width), Texture2D.whiteTexture);
+      GUI.matrix = savedMatrix;
+    }
+
+    // Anh vong tron trang: vien DAY (22% ban kinh) dam, ruot mo nhe. Tao bang code, khong can file anh.
     private static Texture2D MakeRing()
     {
       var texture = new Texture2D(TextureSize, TextureSize, TextureFormat.RGBA32, false)
@@ -160,8 +194,8 @@ namespace HandTrackingProject.Burger
           var dy = (y + 0.5f - half) / half;
           var d = Mathf.Sqrt(dx * dx + dy * dy);
           var outside = Mathf.Clamp01((1f - d) * half);
-          var edge = Mathf.Clamp01((d - 0.84f) * half);
-          var alpha = outside * Mathf.Lerp(0.28f, 1f, edge);
+          var band = Mathf.Clamp01((d - 0.72f) / 0.06f);
+          var alpha = outside * Mathf.Lerp(0.2f, 1f, band);
           pixels[y * TextureSize + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
         }
       }

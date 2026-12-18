@@ -6,6 +6,7 @@ namespace HandTrackingProject.Burger
   // Mot "khay": luon co san mot nguyen lieu o day. Lay no di xa thi tu sinh cai moi.
   // Thu tu uu tien: Prefab Ingredient > model 3D (ModelSlot) > khoi hop mau tam.
   // MOI: patty duoc gan Cookable (phai nuong tren vi nuong moi chin).
+  // MOI: SetPile() - nguyen lieu that sinh ra tren dinh dong nguyen lieu trang tri (BinPiles).
   public class IngredientSpawner : MonoBehaviour
   {
     private const float MinColliderThickness = 0.06f; // collider khong mong hon muc nay cho vat ly on dinh
@@ -25,6 +26,7 @@ namespace HandTrackingProject.Burger
     private ModelSlot _model;
     private float _floorY;
     private bool _hasFloorY;
+    private float _pileHeight;
     private Ingredient _current;
 
     // Dung khi khay duoc tao bang code (BurgerSceneBuilder). Goi truoc khi Start chay.
@@ -38,6 +40,15 @@ namespace HandTrackingProject.Burger
       _model = model;
       _floorY = floorY;
       _hasFloorY = true;
+    }
+
+    // Nang cho sinh nguyen lieu len cao them 'height' (nam tren dong). Sinh lai ngay nguyen lieu hien tai.
+    public void SetPile(float height)
+    {
+      _pileHeight = height;
+      if (_current != null) Destroy(_current.gameObject);
+      _current = null;
+      Spawn();
     }
 
     private void Start()
@@ -60,7 +71,8 @@ namespace HandTrackingProject.Burger
     private void Spawn()
     {
       Ingredient item = null;
-      if (_prefab != null) item = Instantiate(_prefab, transform.position, transform.rotation);
+      if (_prefab != null)
+        item = Instantiate(_prefab, transform.position + Vector3.up * _pileHeight, transform.rotation);
       else if (_model != null && _model.HasModel) item = CreateFromModel();
 
       // Khong co model hoac model loi => khoi mau tam
@@ -100,6 +112,7 @@ namespace HandTrackingProject.Burger
       // Dat vi tri truoc khi them Rigidbody: be mat duoi cua vat cach san DropMargin
       var position = transform.position;
       if (_hasFloorY) position.y = _floorY + size.y * 0.5f + DropMargin;
+      position.y += _pileHeight;
       root.transform.SetPositionAndRotation(position, transform.rotation);
 
       root.AddComponent<BoxCollider>().size = size;
@@ -120,7 +133,7 @@ namespace HandTrackingProject.Burger
 
       var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
       go.name = "Ingredient " + _type;
-      go.transform.SetPositionAndRotation(transform.position, transform.rotation);
+      go.transform.SetPositionAndRotation(transform.position + Vector3.up * _pileHeight, transform.rotation);
       go.transform.localScale = _size;
 
       var meshRenderer = go.GetComponent<Renderer>();
