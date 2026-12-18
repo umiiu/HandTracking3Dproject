@@ -20,6 +20,7 @@ namespace HandTrackingProject.Burger
     public readonly int CustomerId;
     public string BurgerType = "";                                   // vd "Cheeseburger"
     public readonly List<IngredientType> Ingredients = new List<IngredientType>(); // duoi len tren
+    public readonly List<SideType> Sides = new List<SideType>();     // mon phu kem theo (khoai, nuoc)
     public OrderState State = OrderState.Waiting;
     public float WaitTime;       // so giay tu luc khach dat mon (chi dem khi dang lam don)
     public float TimeLimit;      // thoi gian cho phep (giay)

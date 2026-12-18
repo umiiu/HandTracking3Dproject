@@ -8,6 +8,7 @@ namespace HandTrackingProject.Burger
 
   // MOT khach hang: tu tao hinh (khoi tam), tu di toi cho dung, nhun nhay khi cho, ve bong bong goi mon va cam xuc.
   // Khong biet gi ve don hang hay tay: CustomerQueueManager ra lenh, khach chi "dien".
+  // MOI: di bo that (WalkAnimator), quay mat theo huong di, bong bong co them mon phu (khoai / nuoc).
   public class CustomerView : MonoBehaviour
   {
     private const float HeadY = 1.75f;
@@ -17,19 +18,22 @@ namespace HandTrackingProject.Burger
 
     private FoodTruckEnvironment _env;
     private Func<IngredientType, ModelSlot> _ingredientModel;
-    private Transform _body;      // than + dau: nhun khi di, nhay khi vui
+    private Transform _body;      // than + dau: nhun khi di, nhay khi vui, quay theo huong di
     private Transform _head;
     private Transform _bubble;
+    private Transform _bubbleBack;
     private Transform _content;   // noi dung bong bong (ve lai khi doi)
     private Transform _held;      // burger dang cam tren tay
     private Transform _mouth;
     private Transform _browLeft, _browRight;
     private Transform _patienceBar;
     private Renderer _patienceRenderer;
-    private MoodIcon _moodIcon;   // icon mat tron canh dau (vui / buon / sot ruot)
+    private MoodIcon _moodIcon;   // icon cam xuc canh dau (vui / buon / sot ruot)
+    private WalkAnimator _walker; // chi co khi khach dung model
     private float _targetX;
     private float _phase;
     private float _moodTime;
+    private float _facingYaw;     // goc quay than theo huong di (0 = nhin ve nguoi choi)
 
     public CustomerMood Mood { get; private set; }
     public bool HasArrived => Mathf.Abs(transform.position.x - _targetX) < 0.02f;
@@ -53,7 +57,7 @@ namespace HandTrackingProject.Burger
       // Model nhan vat thuong co dau to: day bong bong ra xa hon va len TRUOC mat de khong bi che
       var bubbleAt = _head != null ? new Vector3(-1.0f, 1.55f, -0.15f) : new Vector3(-1.3f, 1.6f, -0.9f);
       _bubble = Child("Bubble", transform, bubbleAt);
-      Box("Back", _bubble, Vector3.zero, new Vector3(0.8f, 1.05f, 0.05f), whiteBubble);
+      _bubbleBack = Box("Back", _bubble, Vector3.zero, new Vector3(0.8f, 1.05f, 0.05f), whiteBubble);
       Box("Tail", _bubble, new Vector3(0.4f, -0.15f, 0.01f), new Vector3(0.18f, 0.18f, 0.03f), whiteBubble)
         .localEulerAngles = new Vector3(0f, 0f, 45f);
       _content = Child("Content", _bubble, Vector3.zero);
@@ -165,6 +169,10 @@ namespace HandTrackingProject.Burger
       model.localScale = slot.Prefab.transform.localScale * scale;
       model.localPosition = new Vector3(-offset.x * scale, ModelFeetY + (bounds.extents.y - offset.y) * scale,
         -offset.z * scale);
+
+      // Di bo that: dung clip co san, hoac vung tay chan theo xuong, hoac chi nghieng nguoi
+      _walker = model.gameObject.AddComponent<WalkAnimator>();
+      _walker.Initialize(model, _body, slot.Prefab.name, 4f, 3f, true);
       return true;
     }
 
@@ -177,18 +185,42 @@ namespace HandTrackingProject.Burger
       _env.AddWorldText(_content, "...", new Vector3(0f, 0.05f, -0.06f), 0.07f, new Color(0.3f, 0.3f, 0.35f));
     }
 
-    // Den luot: ve burger muon mua (duoi len tren) + thanh kien nhan
+    // Den luot: ve burger muon mua (duoi len tren) + mon phu + thanh kien nhan
     public void ShowOrder(IReadOnlyList<IngredientType> order)
     {
       ClearBubble();
       Mood = CustomerMood.Waiting;
       _moodIcon?.SetMood(CustomerMood.Waiting);
       BuildBurger(_content, order, new Vector3(0.01f, 0f, 0f), 0.48f, 0.9f);
+      ShowSides();
 
       _patienceBar = Box("Patience", _content, new Vector3(0.31f, 0f, -0.06f), new Vector3(0.08f, 0.9f, 0.02f),
         _env.SharedMaterial(new Color(0.3f, 0.8f, 0.25f), 0.2f));
       _patienceRenderer = _patienceBar.GetComponent<Renderer>();
       SetPatience(1f);
+    }
+
+    // Mon phu cua don hien tai (hoi OrderManager, nen khong can doi CustomerQueueManager)
+    private void ShowSides()
+    {
+      var orders = FindFirstObjectByType<OrderManager>();
+      if (orders == null || orders.CurrentSides.Count == 0) return;
+
+      var sides = orders.CurrentSides;
+      SetBubbleTall(true);
+      for (var i = 0; i < sides.Count; i++)
+      {
+        var holder = Child("Side", _content, new Vector3((i - (sides.Count - 1) * 0.5f) * 0.34f, -0.88f, -0.08f));
+        SideVisuals.Build(sides[i], holder, _env.SharedMaterial, 0.5f, false);
+      }
+    }
+
+    // Bong bong cao hon khi co them hang mon phu o duoi
+    private void SetBubbleTall(bool tall)
+    {
+      if (_bubbleBack == null) return;
+      _bubbleBack.localScale = tall ? new Vector3(0.8f, 1.5f, 0.05f) : new Vector3(0.8f, 1.05f, 0.05f);
+      _bubbleBack.localPosition = tall ? new Vector3(0f, -0.225f, 0f) : Vector3.zero;
     }
 
     // fraction: 1 = con nhieu thoi gian, 0 = het
@@ -230,6 +262,7 @@ namespace HandTrackingProject.Burger
     private void Update()
     {
       var position = transform.position;
+      var previousX = position.x;
       var walking = Mathf.Abs(position.x - _targetX) > 0.001f;
       position.x = Mathf.MoveTowards(position.x, _targetX, WalkSpeed * Time.deltaTime);
       transform.position = position;
@@ -246,9 +279,26 @@ namespace HandTrackingProject.Burger
       if (Mood == CustomerMood.Unhappy) headTurn = Mathf.Sin(_moodTime * 12f) * 18f;
       else if (Mood == CustomerMood.Impatient) headTurn = Mathf.Sin(t * 5f) * 9f;
 
+      // Dang di thi quay than theo huong di (sang trai = +90, sang phai = -90), toi noi thi quay lai nhin nguoi choi
+      var walkYaw = walking ? (_targetX < previousX ? 90f : -90f) : 0f;
+      _facingYaw = Mathf.MoveTowardsAngle(_facingYaw, walkYaw, 600f * Time.deltaTime);
+
       _body.localPosition = new Vector3(0f, lift, 0f);
-      var turning = _head != null ? _head : _body; // model: xoay ca nguoi vi khong tach rieng dau
-      turning.localEulerAngles = new Vector3(0f, headTurn, 0f);
+      if (_head != null)
+      {
+        _head.localEulerAngles = new Vector3(0f, headTurn, 0f);
+        _body.localEulerAngles = new Vector3(0f, _facingYaw, 0f);
+      }
+      else
+      {
+        _body.localEulerAngles = new Vector3(0f, _facingYaw + headTurn, 0f); // model: xoay ca nguoi vi khong tach rieng dau
+      }
+
+      if (_walker != null)
+      {
+        _walker.Walking = walking;
+        _walker.Speed = WalkSpeed;
+      }
     }
 
     // Doi net mat: mieng va long may
@@ -270,6 +320,7 @@ namespace HandTrackingProject.Burger
     private void ClearBubble()
     {
       _bubble.gameObject.SetActive(true);
+      SetBubbleTall(false);
       _patienceBar = null;
       for (var i = _content.childCount - 1; i >= 0; i--) Destroy(_content.GetChild(i).gameObject);
     }

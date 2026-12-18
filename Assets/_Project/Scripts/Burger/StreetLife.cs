@@ -9,6 +9,7 @@ namespace HandTrackingProject.Burger
   // Lam duong pho song dong: xe chay 2 chieu, nguoi di bo, day den nhap nhay.
   // Chi la trang tri: khong co va cham, khong dung vao gameplay.
   // Cho FoodTruckEnvironment dung xong roi "muon" xe va bong den da co san trong canh.
+  // MOI: nguoi di bo dung model co WalkAnimator (clip co san hoac vung tay chan theo xuong).
   public class StreetLife : MonoBehaviour
   {
     [Header("Xe")]
@@ -53,6 +54,7 @@ namespace HandTrackingProject.Burger
       public Transform Root, Body, LeftLeg, RightLeg;
       public float Speed, Phase;
       public bool IsPerson;
+      public WalkAnimator Walker;
     }
 
     private readonly List<Mover> _movers = new List<Mover>();
@@ -160,7 +162,7 @@ namespace HandTrackingProject.Burger
             Root = holder, Body = body, Speed = speed,
             Phase = Random.Range(0f, 6f), IsPerson = true
           };
-          if (!TryBuildModel(body, index)) BuildBlocks(mover, env, index);
+          if (!TryBuildModel(body, index, mover)) BuildBlocks(mover, env, index);
 
           var x = -Range_ + Mathf.Repeat(offset + spacing * n, 2f * Range_);
           holder.localPosition = new Vector3(x, SidewalkY, _walkLaneZ[lane]);
@@ -170,7 +172,7 @@ namespace HandTrackingProject.Burger
       }
     }
 
-    private bool TryBuildModel(Transform body, int index)
+    private bool TryBuildModel(Transform body, int index, Mover mover)
     {
       if (_peopleModels == null || _peopleModels.Length == 0) return false;
       var prefab = _peopleModels[index % _peopleModels.Length];
@@ -192,6 +194,13 @@ namespace HandTrackingProject.Burger
 
       foreach (var r in model.GetComponentsInChildren<Renderer>())
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+      // Di bo that. Model nguoi di duong nhin ve +z (khong xoay them), holder xoay theo huong di.
+      // Body da tu nhun + nghieng trai/phai (Update) nen o day chi can nghieng ve phia truoc 5 do, khong lac them.
+      mover.Walker = model.gameObject.AddComponent<WalkAnimator>();
+      mover.Walker.Initialize(model, body, prefab.name, 5f, 0f, false);
+      mover.Walker.Walking = true;
+      mover.Walker.Speed = Mathf.Abs(mover.Speed);
       return true;
     }
 

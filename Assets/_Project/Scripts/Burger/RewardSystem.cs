@@ -7,6 +7,7 @@ namespace HandTrackingProject.Burger
   //  - Coins moi don dung: co ban + sao + chuoi lien tiep; thuong them khi len level. Coins luu qua cac van (PlayerPrefs)
   //  - Banner "LEVEL UP!" voi thuong (diem, mang, coins) va do kho moi
   //  - The tong ket khi het mang: hang (rank), so don, chuoi tot nhat, coins
+  //  - MOI: TrySpend() de Shop tieu coins
   // BurgerSceneBuilder tu them component nay (xem PATCHES.md). Dat tren cung GameObject voi OrderManager.
   [DefaultExecutionOrder(350)]
   public class RewardSystem : MonoBehaviour
@@ -55,6 +56,19 @@ namespace HandTrackingProject.Burger
     public void SetFont(Font font) => _font = font;
 
     public static string RankFor(int level) => Ranks[Mathf.Clamp((level - 1) / 2, 0, Ranks.Length - 1)];
+
+    // Shop goi de tieu coins. Tra ve false neu khong du.
+    public bool TrySpend(int amount)
+    {
+      if (amount < 0 || TotalCoins < amount) return false;
+      TotalCoins -= amount;
+      PlayerPrefs.SetInt(CoinsKey, TotalCoins);
+      PlayerPrefs.Save();
+
+      // The tong ket (man Game over) hien "Total": cap nhat cho khop
+      if (_orders != null && _orders.IsGameOver) _summaryCoins = "Coins +" + RunCoins + "     Total " + TotalCoins;
+      return true;
+    }
 
     private void Awake()
     {

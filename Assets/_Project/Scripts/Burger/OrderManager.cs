@@ -13,6 +13,7 @@ namespace HandTrackingProject.Burger
   // MOI: man hinh tieu de (Title), tam dung (Pause), ve lai Title.
   // MOI: len level (thuong diem + mang), patty phai nuong chin moi tinh la dung.
   // MOI: het gio mo cua -> "dong quan": khong nhan khach moi, xong don cuoi thi ket thuc ngay.
+  // MOI: mon phu (khoai, nuoc) - chi xuat hien khi nguoi choi da mua trong Shop.
   public class OrderManager : MonoBehaviour
   {
     private const string BestScoreKey = "HandBurger.BestScore";
@@ -48,6 +49,8 @@ namespace HandTrackingProject.Burger
     [Header("Thoi gian (giay)")]
     [SerializeField] private float _baseTime = 15f;
     [SerializeField] private float _timePerIngredient = 7f;
+    [Tooltip("Moi mon phu (khoai / nuoc) cong them bay nhieu giay.")]
+    [SerializeField] private float _timePerSide = 6f;
     [Tooltip("Moi don lam dung thi thoi gian giam bay nhieu (0.04 = 4%).")]
     [SerializeField] private float _timeShrinkPerOrder = 0.04f;
     [Tooltip("Thoi gian khong bao gio giam xuong duoi ti le nay (0.5 = mot nua).")]
@@ -59,6 +62,7 @@ namespace HandTrackingProject.Burger
 
     [Header("Diem")]
     [SerializeField] private int _pointsPerIngredient = 20;
+    [SerializeField] private int _pointsPerSide = 30;
     [SerializeField] private int _bonusPerSecondLeft = 2;
     [Tooltip("Diem thuong them cho moi don dung LIEN TIEP truoc do.")]
     [SerializeField] private int _streakBonus = 10;
@@ -129,7 +133,9 @@ namespace HandTrackingProject.Burger
     }
 
     private readonly List<IngredientType> _order = new List<IngredientType>();
+    private readonly List<SideType> _sides = new List<SideType>();
     private BurgerPlate _plate;
+    private SideTray _tray;
     private int _wrongAttempts;
 
     public OrderData CurrentOrderData { get; private set; }
@@ -160,6 +166,8 @@ namespace HandTrackingProject.Burger
     public int CurrentFillings => Mathf.Clamp(_startFillings + OrdersCompleted / OrdersPerLevel, _startFillings, _maxFillings);
 
     public IReadOnlyList<IngredientType> CurrentOrder => _order;
+    // Mon phu cua don hien tai (khoai, nuoc). Rong neu don khong co / chua mua.
+    public IReadOnlyList<SideType> CurrentSides => _sides;
 
     public int MatchedCount { get; private set; }
     public int WrongIndex { get; private set; } = -1;
@@ -239,6 +247,7 @@ namespace HandTrackingProject.Burger
       if (_plate == null) return;
       SetPaused(false);
       _plate.ClearStack();
+      ClearSideTray();
       EnterTitle();
       ReturnedToTitle?.Invoke();
     }
@@ -258,6 +267,7 @@ namespace HandTrackingProject.Burger
     {
       if (_plate == null) return;
       _plate.ClearStack();
+      ClearSideTray();
       StartGame();
     }
 
@@ -278,6 +288,7 @@ namespace HandTrackingProject.Burger
       IsWaiting = false;
       IsReviewing = false;
       _order.Clear();
+      _sides.Clear();
       TimeLeft = 0f;
       RefreshProgress();
       EndGame();
@@ -289,17 +300,28 @@ namespace HandTrackingProject.Burger
       var stack = _plate.Stack;
       if (stack.Count == 0) return;
 
-      if (IsCorrect(stack))
+      var burgerOk = IsCorrect(stack);
+      var sideMistake = burgerOk ? CheckSides() : "";
+
+      if (burgerOk && string.IsNullOrEmpty(sideMistake))
       {
-        LastIngredientPoints = _pointsPerIngredient * _order.Count;
+        LastIngredientPoints = _pointsPerIngredient * _order.Count + _pointsPerSide * _sides.Count;
         LastTimeBonus = _bonusPerSecondLeft * Mathf.CeilToInt(Mathf.Max(0f, TimeLeft));
         LastStreakBonus = _streakBonus * Mathf.Min(Streak, _maxStreakSteps);
         Finish(DeliveryResult.Correct, LastIngredientPoints + LastTimeBonus + LastStreakBonus);
       }
       else
       {
-        LastMistake = BurgerNames.DescribeMistake(stack, _order);
-        if (string.IsNullOrEmpty(LastMistake)) LastMistake = NotCookedReason(stack);
+        if (burgerOk)
+        {
+          LastMistake = sideMistake;
+        }
+        else
+        {
+          LastMistake = BurgerNames.DescribeMistake(stack, _order);
+          if (string.IsNullOrEmpty(LastMistake)) LastMistake = NotCookedReason(stack);
+        }
+
         if (_wrongAttempts < _wrongRetriesPerOrder)
         {
           _wrongAttempts++;
@@ -308,6 +330,19 @@ namespace HandTrackingProject.Burger
         }
         Finish(DeliveryResult.Wrong, -_wrongPenalty);
       }
+    }
+
+    // Khay phuc vu mon phu duoc ShopSystem tao luc bam Play. Chua co khay thi bo qua (don chi co burger).
+    private string CheckSides()
+    {
+      if (_tray == null) _tray = FindFirstObjectByType<SideTray>();
+      return _tray == null ? "" : _tray.Check(_sides);
+    }
+
+    private void ClearSideTray()
+    {
+      if (_tray == null) _tray = FindFirstObjectByType<SideTray>();
+      if (_tray != null) _tray.ClearTray();
     }
 
     private void EnterTitle()
@@ -319,6 +354,7 @@ namespace HandTrackingProject.Burger
       IsRunning = false;
       IsGameOver = false;
       IsWaiting = false;
+      _sides.Clear();
       BestScore = PlayerPrefs.GetInt(BestScoreKey, 0);
     }
 
@@ -360,6 +396,7 @@ namespace HandTrackingProject.Burger
       }
       IsWaiting = true;
       _order.Clear();
+      _sides.Clear();
       TimeLeft = 0f;
       RefreshProgress();
     }
@@ -370,9 +407,10 @@ namespace HandTrackingProject.Burger
       OrderNumber++;
       _wrongAttempts = 0;
       GenerateOrder();
+      GenerateSides();
 
       var scale = Mathf.Max(_minTimeScale, 1f - _timeShrinkPerOrder * OrdersCompleted);
-      TimeLimit = (_baseTime + _timePerIngredient * _order.Count) * scale;
+      TimeLimit = (_baseTime + _timePerIngredient * _order.Count + _timePerSide * _sides.Count) * scale;
       TimeLeft = TimeLimit;
 
       CurrentOrderData = new OrderData(OrderNumber)
@@ -381,6 +419,7 @@ namespace HandTrackingProject.Burger
         TimeLimit = TimeLimit
       };
       CurrentOrderData.Ingredients.AddRange(_order);
+      CurrentOrderData.Sides.AddRange(_sides);
       SetOrderState(OrderState.Ordering);
       RefreshProgress();
     }
@@ -410,6 +449,15 @@ namespace HandTrackingProject.Burger
       }
 
       _order.Add(IngredientType.TopBun);
+    }
+
+    // Moi mon phu da mua co xac suat di kem don (cao dan theo level)
+    private void GenerateSides()
+    {
+      _sides.Clear();
+      var chance = Mathf.Clamp(0.3f + 0.1f * Level, 0.3f, 0.8f);
+      if (ShopCatalog.Owns("fries") && UnityEngine.Random.value < chance) _sides.Add(SideType.Fries);
+      if (ShopCatalog.Owns("soda") && UnityEngine.Random.value < chance) _sides.Add(SideType.Soda);
     }
 
     private bool IsCorrect(IReadOnlyList<Ingredient> stack)
@@ -491,6 +539,7 @@ namespace HandTrackingProject.Burger
       }
 
       _plate.ClearStack();
+      ClearSideTray();
       OrderFinished?.Invoke(result, Score - before);
 
       LastLevelUpGaveLife = false;
@@ -517,6 +566,7 @@ namespace HandTrackingProject.Burger
       ReviewTimeLeft = _autoNextSeconds;
       IsWaiting = true;
       _order.Clear();
+      _sides.Clear();
       TimeLeft = 0f;
       RefreshProgress();
     }

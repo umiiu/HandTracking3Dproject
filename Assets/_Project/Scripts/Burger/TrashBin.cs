@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace HandTrackingProject.Burger
 {
-  // THUNG RAC: nguyen lieu duoc THA ra phia tren mieng thung thi thu nho dan roi bien mat.
-  // Them viec don ban: bat dau van moi / choi lai / ve man hinh Start thi xoa het nguyen lieu cu
+  // THUNG RAC: nguyen lieu / mon phu duoc THA ra phia tren mieng thung thi thu nho dan roi bien mat.
+  // Them viec don ban: bat dau van moi / choi lai / ve man hinh Start thi xoa het do cu
   // (cac khay tu sinh cai moi). BurgerSceneBuilder tu tao, khong can gan tay.
   public class TrashBin : MonoBehaviour
   {
@@ -67,17 +67,22 @@ namespace HandTrackingProject.Burger
 
       for (var i = 0; i < count; i++)
       {
-        var item = _found[i].GetComponent<Ingredient>();
-        if (item == null || item.IsHeld || item.IsPlaced) continue;
+        var ingredient = _found[i].GetComponent<Ingredient>();
+        var side = ingredient == null ? _found[i].GetComponent<SideItem>() : null;
+        if (ingredient == null && side == null) continue;
 
-        var position = item.transform.position;
+        var hand = _found[i].GetComponent<HandInteractable>();
+        if (hand != null && hand.IsHeld) continue;
+        if (ingredient != null && ingredient.IsPlaced) continue;
+
+        var position = _found[i].transform.position;
         if (!IsOverMouth(position) || position.y - transform.position.y > reach) continue;
 
-        Swallow(item);
+        Swallow(ingredient != null ? (Component)ingredient : side);
       }
     }
 
-    private void Swallow(Ingredient item)
+    private void Swallow(Component item)
     {
       var slot = -1;
       for (var i = 0; i < MaxFalling; i++)
@@ -127,6 +132,8 @@ namespace HandTrackingProject.Burger
     private void ClearAllFood()
     {
       foreach (var item in FindObjectsByType<Ingredient>(FindObjectsSortMode.None))
+        Destroy(item.gameObject);
+      foreach (var item in FindObjectsByType<SideItem>(FindObjectsSortMode.None))
         Destroy(item.gameObject);
     }
   }
